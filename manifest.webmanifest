@@ -1,6 +1,6 @@
 {
-  "name": "Timecode",
-  "short_name": "Timecode",
+  "name": "Timecode Test",
+  "short_name": "TC Test",
   "id": "./",
   "start_url": "./",
   "scope": "./",
