@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 231;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 232;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -381,6 +381,7 @@
     var id = S.uid, live = S.matchId;
     if (!saved) { writeCache(); await new Promise(function (r) { setTimeout(r, 200); }); }
     clearTimeout(cacheT); clearTimeout(notesT); clearTimeout(retryT);
+    if (saved && SCAN) scanDb(function (s) { return s.clear(); });
     if (saved) try {
       ['ml:groups:' + id, usageKey(), obKey(), ck()].forEach(function (k) { localStorage.removeItem(k); });
       if (live) localStorage.setItem(ck(), JSON.stringify({ matchId: live }));  /* only which match was open, so signing in again goes back to it */
@@ -480,6 +481,7 @@
       if (r.data !== 'ok') return 'That code no longer works. Press Send again.';
       var id = S.uid; clearTimeout(retryT); clearTimeout(cacheT); clearTimeout(notesT); outbox = []; S.uid = null; S.matches = []; S.events = []; S.matchId = null;
       try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ml:') === 0 && k.indexOf(id) >= 0) localStorage.removeItem(k); }); } catch (e) {}
+      if (SCAN) scanDb(function (s) { return s.clear(); });
       closeModal(); $('settingsScrim').hidden = true; await signOut(); toast('Account deleted');
     });
     var inp = $('acCode'); inp.inputMode = 'numeric'; inp.maxLength = 6; inp.classList.add('acode');
@@ -781,6 +783,14 @@
     S.matches = S.matches.map(function (m) { return m.id === id ? r.data : m; }); if (!S.matches.some(function (m) { return m.id === id; })) S.matches.unshift(r.data);
     switchMatch(id); $('who').focus();
   }
+  /* Team names, each with its colour on a swatch inside the box; click the swatch to change it. */
+  function teamBox(d, inp, i, label) {
+    var sw = h('button', { type: 'button', class: 'nmsw', 'aria-label': label, title: label, tabindex: '-1' });
+    sw.style.background = ctColor(d.ct[i]);
+    var pop = h('div', { class: 'nmpop', hidden: true }, colorSlider(d.ct[i], label, function (t) { d.ct[i] = t; sw.style.background = ctColor(t); }, function (t) { d.ct[i] = t; }));
+    sw.addEventListener('click', function (e) { e.stopPropagation(); var open = pop.hidden; document.querySelectorAll('.nmpop').forEach(function (p) { p.hidden = true; }); pop.hidden = !open; });
+    return h('div', { class: 'nmteam' }, sw, inp, pop);
+  }
   function openNewMatch() {
     var cr = credits(); if (cr && cr.left <= 0) { openBuy('No sessions left'); return; }
     if (cr) otherLive().then(function (o) { if (o) openGuard(openNewMatch); });
@@ -869,14 +879,6 @@
     ['dragleave', 'drop'].forEach(function (ev) { zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove('over'); }); });
     zone.addEventListener('drop', function (e) { e.stopPropagation(); addShots(e.dataTransfer.files); });
     drawZone();
-    /* Team names, each with its colour on a swatch inside the box; click the swatch to change it. */
-    function teamBox(inp, i, label) {
-      var sw = h('button', { type: 'button', class: 'nmsw', 'aria-label': label, title: label, tabindex: '-1' });
-      sw.style.background = ctColor(d.ct[i]);
-      var pop = h('div', { class: 'nmpop', hidden: true }, colorSlider(d.ct[i], label, function (t) { d.ct[i] = t; sw.style.background = ctColor(t); }, function (t) { d.ct[i] = t; }));
-      sw.addEventListener('click', function (e) { e.stopPropagation(); var open = pop.hidden; document.querySelectorAll('.nmpop').forEach(function (p) { p.hidden = true; }); pop.hidden = !open; });
-      return h('div', { class: 'nmteam' }, sw, inp, pop);
-    }
     var comp = compFields(d, null, null);
     comp.className = 'nmcomp'; comp.removeAttribute('style');
     var links = h('span', { class: 'dzlink' },
@@ -884,7 +886,7 @@
       h('a', { href: '#', text: 'Screenshot example', onclick: function (e) { e.preventDefault(); $('exScrim').hidden = false; $('exClose').focus(); } }));
     var body = h('div', { class: 'nmx' },
       h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: 'Teams' }),
-        h('div', { class: 'nmteams' }, teamBox(hm, 0, 'Home team colour'), h('span', { class: 'nmv', text: 'vs' }), teamBox(aw, 1, 'Away team colour'))),
+        h('div', { class: 'nmteams' }, teamBox(d, hm, 0, 'Home team colour'), h('span', { class: 'nmv', text: 'vs' }), teamBox(d, aw, 1, 'Away team colour'))),
       h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: 'Competition' }), comp),
       h('div', { class: 'nmrow' }, h('div', { class: 'nmlab' }, h('span', { text: 'Lineups' })), zone, fileIn));
     if (groups.length) {
@@ -914,6 +916,230 @@
     win.ondragleave = function (e) { if (!win.contains(e.relatedTarget)) zone.classList.remove('over'); };
     win.ondrop = function (e) { e.preventDefault(); zone.classList.remove('over'); addShots(e.dataTransfer.files); };
     hm.focus();
+  }
+  /* ================= scan a paper log (iPhone, test site only for now) =================
+     Photos are read one page at a time by the read-log function. Nothing is saved until Save on the check screen.
+     Anything still unclear is kept in periods.scan.check {row id: {t: '20:22:3?', c: '112?', n: 1, d: 1}}; the photos stay on this phone until it is all checked. */
+  var SCAN = PHONE && document.documentElement.classList.contains('testsite'), MAX_PAGES = 8;
+  var CLOCK = { KO: ['h1', 0], HT: ['h1', 1], '2H': ['h2', 0], FT: ['h2', 1], ET: ['e1', 0], ETHT: ['e1', 1], ET2: ['e2', 0], AET: ['e2', 1], P: ['p', 0] };
+  function toCheck(m) { var c = m && m.periods && m.periods.scan && m.periods.scan.check; return c ? Object.keys(c).length : 0; }
+  function scanDb(fn) {
+    return new Promise(function (res) {
+      try {
+        var o = indexedDB.open('ml-scans', 1); o.onupgradeneeded = function () { o.result.createObjectStore('s'); }; o.onerror = function () { res(null); };
+        o.onsuccess = function () { var db = o.result, t = db.transaction('s', 'readwrite'), r = fn(t.objectStore('s')); t.oncomplete = function () { db.close(); res(r && r.result); }; t.onerror = t.onabort = function () { db.close(); res(null); }; };
+      } catch (e) { res(null); }
+    });
+  }
+  function scanKeep(id, v) { return scanDb(function (s) { return v ? s.put(v, id) : s.delete(id); }); }
+  function scanIcon() { var e = h('span', { class: 'eyeic', 'aria-hidden': 'true' }); e.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.500A1.500 1.500 0 0 1 5.500 4H8M16 4h2.500A1.500 1.500 0 0 1 20 5.500V8M20 16v2.500a1.500 1.500 0 0 1-1.500 1.500H16M8 20H5.500A1.500 1.500 0 0 1 4 18.500V16M8 9.500h8M8 14.500h5"/></svg>'; return e; }
+  /* An unlimited, plain file input: iOS then shows its own menu (photo library, take photo, choose file). */
+  function pickPhotos(got) {
+    var i = h('input', { type: 'file', accept: 'image/*', multiple: true, id: 'scanFile', hidden: true }), old = $('scanFile'); if (old) old.remove();
+    i.addEventListener('change', function () { var l = Array.prototype.filter.call(i.files || [], function (f) { return f && (!f.type || /^image\//.test(f.type)); }); i.remove(); if (l.length) got(l); });
+    document.body.appendChild(i); i.click();
+  }
+  function startScan() { var cr = credits(); if (cr && cr.left <= 0) { openBuy('No sessions left'); return; } pickPhotos(openScan); }
+  /* A page as a JPEG no longer than 2000 px: the size that is sent, shown and kept. */
+  function pageImg(file) {
+    return new Promise(function (res, rej) {
+      var u = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, 2000 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        res({ src: c.toDataURL('image/jpeg', 0.85), w: c.width, h: c.height }); c.width = c.height = 0;
+      };
+      img.onerror = function () { URL.revokeObjectURL(u); rej(new Error('image')); }; img.src = u;
+    });
+  }
+  function openScan(files) {
+    var d = { id: uuid(), competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice() }, pages = [], lu = { shots: [], state: '', p: null, res: null }, busy = false, tok = 0;
+    var hm = h('input', { id: 'nmHome', placeholder: 'Home team', autocomplete: 'off' }), aw = h('input', { id: 'nmAway', placeholder: 'Away team', autocomplete: 'off' });
+    var now = new Date(), day = h('input', { type: 'date', id: 'scDate', 'aria-label': 'Date', value: now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2) });
+    var strip = h('div', { class: 'pgs' }), zone = h('button', { type: 'button', class: 'dz', onclick: function () { pickPhotos(addLineups); } }), go = h('button', { class: 'btn primary', text: 'Scan', onclick: scan });
+    function drawPages() {
+      strip.textContent = '';
+      pages.forEach(function (p, i) {
+        strip.appendChild(h('span', { class: 'pg' }, h('img', { src: p.src, alt: 'Page ' + (i + 1) }), h('button', { type: 'button', class: 'shotx', 'aria-label': 'Remove page ' + (i + 1), text: '\u00d7', onclick: function () { pages.splice(i, 1); drawPages(); } })));
+      });
+      if (pages.length < MAX_PAGES) strip.appendChild(h('button', { type: 'button', class: 'pg add', onclick: function () { pickPhotos(addPages); } }, (function () { var s = h('span', { 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 3v14M3 10h14"/></svg>'; return s; })(), 'Add page'));
+    }
+    async function addPages(list) {
+      if (list.length > MAX_PAGES - pages.length) toast('Up to ' + MAX_PAGES + ' pages');
+      list = list.slice(0, MAX_PAGES - pages.length);
+      for (var i = 0; i < list.length; i++) { try { pages.push(await pageImg(list[i])); } catch (e) { toast('Could not open that photo'); } drawPages(); }
+    }
+    function drawLu() {
+      zone.textContent = ''; zone.classList.toggle('has', !!lu.state);
+      if (!lu.state) { zone.appendChild(h('span', { class: 'dz1', text: 'Add lineup screenshots' })); return; }
+      zone.appendChild(lu.state === 'busy' ? h('span', { class: 'dz2 busy' }, h('span', { class: 'spin sm' }), 'Reading lineups\u2026') : lu.state === 'ok' ? h('span', { class: 'dz2 ok', text: '\u2713 Done' }) : h('span', { class: 'dz2 bad', text: lu.state }));
+    }
+    function addLineups(list) {
+      if (lu.state !== 'ok' && lu.state !== 'busy') lu.shots = [];
+      list.slice(0, MAX_SHOTS - lu.shots.length).forEach(function (f) { lu.shots.push({ blob: f, url: URL.createObjectURL(f) }); });
+      var t = ++tok; lu.state = 'busy'; drawLu();
+      lu.p = fetchLineups(lu.shots, d.id).then(function (o) { if (t !== tok) return; lu.res = lineupsFromParsed(o); lu.state = lu.res ? 'ok' : 'No players found'; }, function (e) { if (t === tok) lu.state = readErrorText(e); }).then(function () { if (t === tok) drawLu(); });
+    }
+    async function readPage(p, i, base) {
+      if (p.res) return;
+      var r = await sb.functions.invoke('read-log', { body: Object.assign({ session: d.id, image: p.src.split(',')[1], page: i + 1, pages: pages.length }, base) }), out = r.data;
+      if (r.error) { try { out = await r.error.context.json(); } catch (e) { out = { error: 'failed' }; } }
+      if (!out || out.error) throw new Error((out && out.error) || 'failed');
+      p.res = out;
+    }
+    async function scan() {
+      if (busy) return;
+      if (!pages.length) { toast('Add a photo of the log'); return; }
+      if (!d.competition) { toast('Enter the competition'); return; }
+      busy = true; document.activeElement.blur(); var form = $('modal'), kids = Array.prototype.slice.call(form.children, 1), n = 0;
+      var lab = h('span', { text: 'Reading log\u2026' }), wait = h('div', { class: 'scwait' }, h('span', { class: 'spin' }), lab);
+      kids.forEach(function (k) { k.hidden = true; }); form.appendChild(wait);
+      function count() { if (pages.length > 1) lab.textContent = 'Reading log\u2026 ' + n + ' of ' + pages.length + ' pages'; } count();
+      if (lu.state === 'busy') await lu.p;
+      var sq = function (i) { return lu.res ? lu.res[i].players.map(function (p) { return (p.number ? p.number + ' ' : '') + p.name; }) : []; };
+      var base = { home: hm.value.trim(), away: aw.value.trim(), date: day.value, homeSquad: sq(0), awaySquad: sq(1) }, bad = null;
+      await Promise.all(pages.map(function (p, i) { return readPage(p, i, base).then(function () { n++; count(); }, function (e) { bad = e; }); }));
+      if (!form.contains(wait)) return;  /* closed while it was reading */
+      wait.remove(); kids.forEach(function (k) { k.hidden = false; }); busy = false;
+      if (bad) { toast(scanWhy(bad)); return; }
+      var rows = scanRows(pages.map(function (p) { return p.res; }));
+      if (!rows.length) { toast('No log entries found'); pages.forEach(function (p) { p.res = null; }); return; }
+      var nm = function (k) { return (pages.filter(function (p) { return p.res[k]; })[0] || { res: {} }).res[k] || ''; };
+      var at = new Date((day.value || '2000-01-01') + 'T12:00:00'); if (!day.value || isNaN(at)) at = new Date();
+      var m = { id: d.id, user_id: S.uid, home: base.home || (lu.res && lu.res[0].name) || nm('home') || 'Home', away: base.away || (lu.res && lu.res[1].name) || nm('away') || 'Away', competition: d.competition, has_et: d.has_et, has_pens: d.has_pens,
+        lineups: [0, 1].map(function (i) { var l = lu.res && lu.res[i]; return { players: l ? l.players : [], formation: l ? l.formation : '', ct: d.ct[i] }; }), periods: {}, group_ids: [], share_notes: false, created_at: at.toISOString() };
+      rows.forEach(function (r) { if (!r.k) placeName(r, m); });
+      openCheck(m, rows, pages.map(function (p) { return { src: p.src, w: p.w, h: p.h }; }), true);
+    }
+    var comp = compFields(d, null, null), cf = comp.querySelector('.cfield'), box = function (l, el) { return h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: l }), el); };
+    var body = h('div', { class: 'nmx scx' }, box('Pages', strip),
+      box('Teams', h('div', { class: 'nmteams' }, teamBox(d, hm, 0, 'Home team colour'), h('span', { class: 'nmv', text: 'vs' }), teamBox(d, aw, 1, 'Away team colour'))),
+      h('div', { class: 'scduo nmcomp' }, box('Competition', cf), box('Date', h('div', { class: 'cfield' }, day))), box('Lineups', zone));
+    openModal('Scan log', body, [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), go]);
+    $('modal').style.width = 'min(600px,calc(100% - 32px))'; $('modal').style.overflow = 'visible'; $('modal').classList.add('nmmodal');
+    $('modal').onclick = function (e) { if (!e.target.closest('.nmteam')) document.querySelectorAll('.nmpop').forEach(function (p) { p.hidden = true; }); };
+    drawPages(); drawLu(); addPages(files);
+  }
+  function scanWhy(e) { var c = e && e.message; return c === 'too_long' ? 'Too much on one page. Take two photos of it.' : c === 'too_many' ? 'This log has been scanned too many times' : /^(no_key|rate_limited|no_sessions|monthly_limit)$/.test(c) ? readErrorText(e) : 'Could not read the log. Try again.'; }
+  /* What the reader sent, as rows: t timecode text, m minute text, n name, d description, c clip, un: the parts to check, b: [page, top, bottom] in the photo. */
+  function scanRows(res) {
+    var out = [], str = function (v) { return v == null ? '' : String(v).trim(); };
+    res.forEach(function (pg, pi) {
+      (pg.rows || []).forEach(function (a) {
+        var k = str(a[0]).toUpperCase(), un = str(a[9]).toLowerCase(), top = Number(a[7]), bot = Number(a[8]);
+        var r = { id: uuid(), k: CLOCK[k] ? k : '', t: str(a[1]), m: str(a[2]).replace(/['\u2019\u2032]/g, ''), n: str(a[3]), team: str(a[4]) === 'h' ? 0 : str(a[4]) === 'a' ? 1 : null, d: str(a[5]), c: str(a[6]), un: {}, b: bot > top && top >= 0 && bot <= 1000 ? [pi, top, bot] : null };
+        if (!r.k && !r.t && !r.n && !r.d && !r.c) return;
+        if (r.t && (un.indexOf('t') >= 0 || L.parseTC(r.t) == null)) r.un.t = 1; if (r.c && (un.indexOf('c') >= 0 || r.c.indexOf('?') >= 0)) r.un.c = 1;
+        if (!r.k) { if (un.indexOf('n') >= 0 && r.n) r.un.n = 1; if (un.indexOf('d') >= 0 && r.d) r.un.d = 1; }
+        out.push(r);
+      });
+    });
+    /* our own order check: the few timecodes that break an otherwise rising list are marked, never changed */
+    var ok = out.filter(function (r) { return !r.un.t && r.t; }), v = ok.map(function (r) { return L.parseTC(r.t); }), first = v[0];
+    v = v.map(function (x) { return first != null && x < first - 43200 ? x + 86400 : x; });
+    var len = [], prev = [], best = -1; v.forEach(function (x, i) { len[i] = 1; prev[i] = -1; for (var j = 0; j < i; j++) if (v[j] <= x && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; } if (best < 0 || len[i] > len[best]) best = i; });
+    var keep = {}; for (var q = best; q >= 0; q = prev[q]) keep[q] = 1; ok.forEach(function (r, i) { if (!keep[i]) r.un.t = 1; });
+    return out;
+  }
+  /* A written name to a player or team: exact, then a shirt number, then a surname only one player has. */
+  function placeName(r, m) {
+    var t = teams(m), w = resolveWho(r.n, t); if (w.kind !== 'other') { r.n = w.who; r.team = w.team; return; }
+    var q = L.norm(r.n).replace(/^#/, '').trim(), hit = []; if (!q) return;
+    t.forEach(function (x, ti) { if (r.team == null || r.team === ti) x.players.forEach(function (p) { if (/^\d+$/.test(q) ? p.number === Number(q) : L.norm(p.name).split(/[\s.]+/).indexOf(q) >= 0) hit.push([ti, p]); }); });
+    if (hit.length === 1) { r.team = hit[0][0]; r.n = hit[0][1].name; }
+  }
+  /* Rows to the shape the app stores. Minutes come from the kick-offs when the log has them, otherwise from what was written. */
+  function scanEvents(m, rows) {
+    var per = null, on = false, ps = {}, base = Date.parse(m.created_at), t = teams(m), check = {}, evs = rows.map(function (r, i) {
+      var tc = r.un.t ? null : L.parseTC(r.t), mk = CLOCK[r.k], ev = Object.assign({}, r.src, { id: r.id, match_id: m.id, user_id: S.uid, tc: tc, evs: r.c, created_at: (r.src && r.src.created_at) || new Date(base + i * 1000).toISOString() });
+      if (Object.keys(r.un).length) { var c = check[r.id] = {}; if (r.un.t) c.t = r.t; if (r.un.c) c.c = r.c; if (r.un.n) c.n = 1; if (r.un.d) c.d = 1; }
+      if (mk) {
+        per = mk[0]; on = !mk[1]; if (on) ps[per] = { ko: tc }; else { ps[per] = ps[per] || { ko: null }; ps[per].ended = true; }
+        var st = on && tc != null ? L.minuteInfo(per, tc, tc) : { label: '-', value: null }, names = { KO: 'Kick off', HT: 'Half time', '2H': '2nd half', FT: 'Full time', ET: 'Extra time', ETHT: 'ET half time', ET2: 'ET 2nd half', AET: 'End of extra time', P: 'Penalties' };
+        return Object.assign(ev, { period: per, min_label: on ? (per === 'p' ? L.BREAK.p : st.label) : L.BREAK[per], min_val: on && per !== 'p' ? st.value : null, who: '', kind: 'marker', team: null, number: null, what: names[r.k] });
+      }
+      var wm = r.m.match(/^(\d{1,3})(?:\s*\+\s*(\d{1,2}))?$/), mi = per && on && per !== 'p' && ps[per] && ps[per].ko != null && tc != null ? L.minuteInfo(per, tc, ps[per].ko) : null, w = resolveWho(r.n, t);
+      if (!mi && per && !on && !wm) mi = { label: L.BREAK[per], value: null };
+      if (!mi) mi = wm ? { label: wm[0].replace(/\s/g, '') + "'", value: Number(wm[1]) + Number(wm[2] || 0) } : { label: '-', value: null };
+      if (w.kind === 'other' && r.team != null) w.team = r.team;
+      var what = r.src && r.src.what === r.d ? {} : { tone: null };
+      return Object.assign(ev, what, { period: per || (mi.value == null ? null : Number(wm ? wm[1] : mi.value) > 45 ? 'h2' : 'h1'), min_label: mi.label, min_val: mi.value, who: w.who, kind: w.kind, team: w.team, number: w.number, what: r.d });
+    });
+    if (Object.keys(check).length) ps.scan = { check: check };
+    return { events: evs, periods: ps, score: L.scoreOf(evs, goalKeys()) };
+  }
+  async function reopenCheck(m) {
+    var ev, kept = await scanDb(function (s) { return s.get(m.id); });
+    try { ev = await loadEvents(m.id); } catch (e) { toast('Could not load this log'); return; }
+    var ch = m.periods.scan.check, bx = (kept && kept.b) || {}, rev = {}; Object.keys(CLOCK).forEach(function (k) { rev[CLOCK[k].join()] = k; });
+    openCheck(m, ev.map(function (e) {
+      var c = ch[e.id] || {}, un = {}; Object.keys(c).forEach(function (k) { un[k] = 1; });
+      return { id: e.id, src: e, k: e.kind === 'marker' ? rev[[e.period, e.min_label === L.BREAK[e.period] && e.period !== 'p' ? 1 : 0].join()] || '' : '', t: c.t || (e.tc == null ? '' : tcShort(e.tc)), m: (e.min_label || '').replace(/'/g, ''), n: e.who, team: e.team, d: e.what, c: c.c || e.evs || '', un: un, b: bx[e.id] || null };
+    }), (kept && kept.p) || [], false);
+  }
+  function openCheck(m, rows, pics, fresh) {
+    var gone = [], dirty = fresh, cur = null, list = h('div', { class: 'sum sclist' }), photo = h('div', { class: 'scphoto' }), pill = h('button', { class: 'tochk', type: 'button', onclick: next }), save = h('button', { class: 'btn sm primary', text: 'Save', onclick: keep });
+    pics.forEach(function (p) { p.el = h('div', { class: 'scim' }, h('img', { src: p.src, alt: '' })); photo.appendChild(p.el); });
+    var hl = h('div', { class: 'schl' }), body = h('div', { class: 'scn' }, pics.length ? photo : null, list);
+    openModal('', body); var mod = $('modal'), x = mod.querySelector('.mh button'); mod.className = 'modal big sumodal scmodal nmmodal';
+    [0, 1].forEach(function (i) { mod.style.setProperty(i ? '--away' : '--home', ctColor(teamCt(m, i))); });
+    var xb = h('button', { class: 'btn quiet xbtn', 'aria-label': 'Close', text: '\u00d7', onclick: function () { if (!dirty) { closeModal(); return; } if (ask.hidden) { shut(); ask.hidden = false; } else ask.hidden = true; } }); x.replaceWith(xb); xb.before(h('span', { class: 'sumtools' }, pill, save));
+    var ask = h('div', { class: 'scask', hidden: true }, h('span', { text: fresh ? 'Discard this scan?' : 'Discard your changes?' }), h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: function () { ask.hidden = true; } }), h('button', { class: 'btn sm danger', text: 'Discard', onclick: closeModal }))); body.before(ask);
+    function left() { return rows.reduce(function (n, r) { return n + Object.keys(r.un).length; }, 0); }
+    function next() { var u = list.querySelector('.unk'); if (u) u.closest('button').click(); }
+    function draw() {
+      var o = scanEvents(m, rows), at = list.scrollTop, n = left(); list.textContent = ''; cur = null; body.classList.remove('typing');
+      mod.querySelector('.mh h2').textContent = m.home + ' ' + L.scoreText(o.score) + ' ' + m.away; pill.hidden = !n; pill.textContent = n + ' to check';
+      rows.forEach(function (r, i) {
+        var e = o.events[i], cell = function (f, cls, text, name) { return h('button', { type: 'button', class: 'scc ' + cls, 'data-f': f, 'aria-label': name + (text ? ': ' + text : '') + (r.un[f] ? ', unclear' : ''), onclick: function (ev) { edit(r, f, ev.currentTarget, name); } }, f === 'n' && (e.team === 0 || e.team === 1) ? h('span', { class: 'dot t' + e.team }) : null, h('span', { class: r.un[f] ? 'unk' : '', text: text || '\u00a0' })); };
+        var tc = cell('t', 'c-tc' + (r.t ? '' : ' none'), r.t ? (r.un.t ? r.t : tcShort(e.tc)) : '--:--:--', 'Timecode');
+        if (r.k) { list.appendChild(h('div', { class: 'lr marker' + (CLOCK[r.k][1] ? ' end' : ''), 'data-id': r.id }, tc, h('div', { class: 'c-min' }), h('div', { class: 'mlabel', text: e.what }))); return; }
+        list.appendChild(h('div', { class: 'lr', 'data-id': r.id }, tc, h('div', { class: 'c-min', text: e.min_label === '-' ? '' : e.min_label }), cell('n', 'who', r.n, 'Name'), cell('d', 'desc', r.d, 'Description'), cell('c', 'cl', r.c, 'Clip number')));
+      });
+      list.scrollTop = at;
+    }
+    function shut() { var p = list.querySelector('.scpop'); if (p) p.remove(); if (cur) cur.classList.remove('on'); cur = null; body.classList.remove('typing'); }
+    function show(r) {  /* the row on the photo */
+      hl.remove(); var p = r.b && pics[r.b[0]]; if (!p) return;
+      hl.style.top = Math.max(0, r.b[1] / 10 - .4) + '%'; hl.style.height = (r.b[2] - r.b[1]) / 10 + .8 + '%'; p.el.appendChild(hl);
+      photo.scrollTop = p.el.offsetTop + p.el.clientHeight * (r.b[1] + r.b[2]) / 2000 - photo.clientHeight / 2;
+    }
+    function edit(r, f, el, name) {
+      var was = cur === el; shut(); if (was) return;
+      ask.hidden = true; show(r); cur = el; el.classList.add('on');
+      var val = f === 't' ? r.t : r[f], num = f === 't' || f === 'c', inp = h('input', { class: 'scin' + (num ? ' mono' : ''), value: val, 'aria-label': name, autocomplete: 'off', autocapitalize: f === 'n' ? 'words' : 'off', spellcheck: 'false', enterkeyhint: 'done' });
+      if (num && (f === 't' || /^[\d?\s]*$/.test(val))) inp.inputMode = 'numeric';
+      function done() {
+        var v = inp.value.trim(), tc;
+        if (f === 't' && v) { tc = L.parseTC(v); if (v.indexOf('?') < 0 && tc == null || v.replace(/\D/g, '').length < 6 && v.indexOf('?') < 0) { toast('Enter the timecode as 20:22:37'); return; } if (tc != null) v = tcShort(tc); }
+        dirty = dirty || v !== val || r.un[f]; r[f] = v;
+        if ((f === 't' || f === 'c') && v.indexOf('?') >= 0) r.un[f] = 1; else delete r.un[f];
+        if (f === 'n' && v !== val) { r.team = null; placeName(r, m); }
+        draw();
+      }
+      inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(); } else if (e.key === 'Escape') shut(); });
+      var p = r.b && pics[r.b[0]], crop = null, row = el.closest('.lr');
+      var pop = h('div', { class: 'scpop' }, p ? (crop = h('div', { class: 'sccrop' }, h('img', { src: p.src, alt: '' }))) : null, h('div', { class: 'scline' }, inp, h('button', { class: 'btn primary', type: 'button', text: 'Done', onclick: done })),
+        h('button', { class: 'scdel', type: 'button', text: 'Delete row', onclick: function () { var i = rows.indexOf(r); rows.splice(i, 1); if (r.src) gone.push(r.id); dirty = true; draw(); toast('Row deleted', 'Undo', function () { rows.splice(i, 0, r); gone = gone.filter(function (g) { return g !== r.id; }); if (mod.contains(list)) draw(); }); } }));
+      row.after(pop); body.classList.add('typing');
+      if (crop) {  /* the written line across the pop-up, a little larger than the page; it can be dragged sideways */
+        var im = crop.firstChild, W = crop.clientWidth * 1.7, H = W * p.h / p.w, top = r.b[1] / 1000 * H, lh = (r.b[2] - r.b[1]) / 1000 * H, ch = Math.min(96, Math.max(54, lh + 22));
+        im.style.width = W + 'px'; im.style.marginTop = -Math.max(0, top + lh / 2 - ch / 2) + 'px'; crop.style.height = ch + 'px'; if (f === 'c') crop.scrollLeft = W;
+      }
+      var q = val.indexOf('?'); inp.focus({ preventScroll: true }); if (num && q >= 0) inp.setSelectionRange(q, q + 1); else inp.setSelectionRange(val.length, val.length);
+      var up = function () { if (list.contains(pop)) list.scrollTop = row.offsetTop - list.offsetTop - 6; }; up(); setTimeout(up, 350);
+    }
+    async function keep() {
+      if (!rows.length) { toast('Nothing to save'); return; }
+      save.disabled = true; var o = scanEvents(m, rows), n = left(), boxes = {}; rows.forEach(function (r) { if (r.b) boxes[r.id] = r.b; });
+      await scanKeep(m.id, n && pics.length ? { b: boxes, p: pics.map(function (p) { return { src: p.src, w: p.w, h: p.h }; }), u: S.uid } : null);
+      m.periods = o.periods; m.score = o.score; if (!m.ended_at) m.ended_at = new Date().toISOString();
+      if (fresh) S.matches.unshift(m); else S.matches = S.matches.map(function (y) { return y.id === m.id ? m : y; });
+      saveMatch(m); o.events.forEach(function (e) { queue('events', 'up', e.id, e); }); gone.forEach(function (id) { queue('events', 'del', id); });
+      evMem[m.id] = o.events; evLoading[m.id] = Promise.resolve(o.events);
+      closeModal(); homeTab = 'mine'; renderHome(); toast('Log saved to Past matches'); if (fresh) setTimeout(fetchUsage, 3000);
+    }
+    draw(); if (rows[0]) show(rows[0]); hl.remove();
   }
   /* ================= groups ================= */
   /* A group sees the finished logs its members share with it. Other people's logs come from the group_* functions on the
@@ -2321,7 +2547,7 @@
     if (PHONE && S.matches.length) wrap.appendChild(h('div', { class: 'lapnote', text: 'Log matches on a laptop or iPad' }));
     var all = S.matches.slice().sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
     /* the count sits right above the column of view icons */
-    wrap.appendChild(h('div', { class: 'phead' }, h('div', { class: 'phin' }, h('span', { class: 'ptitle', text: 'Past matches' }), homeTab !== 'mine' ? h('span', { class: 'pcount', text: String((grpLogs[homeTab] || []).length) }) : all.length ? h('span', { class: 'pcount', text: String(all.length) }) : h('span')), h('span')));
+    wrap.appendChild(h('div', { class: 'phead' }, h('div', { class: 'phin' }, h('span', { class: 'ptitle' }, h('span', { text: 'Past matches' }), SCAN && homeTab === 'mine' ? h('button', { class: 'btn sm scanb', type: 'button', onclick: startScan }, scanIcon(), 'Scan log') : null), homeTab !== 'mine' ? h('span', { class: 'pcount', text: String((grpLogs[homeTab] || []).length) }) : all.length ? h('span', { class: 'pcount', text: String(all.length) }) : h('span')), h('span')));
 
     if (groups.length || sharedLogs().length) wrap.appendChild(groupTabs());
     var mine = homeTab === 'mine', draw = mine ? drawMine : drawGroupLogs, gq = null;
@@ -2346,10 +2572,10 @@
       var row = h('div', { class: 'prow' });
       function plain() {
         row.textContent = ''; row.classList.remove('asking');
-        row.appendChild(h('button', { class: 'pmain', title: 'View log', onclick: function () { openSummary(m); }, onpointerenter: function () { loadEvents(m.id).catch(function () {}); }, onfocus: function () { loadEvents(m.id).catch(function () {}); } },
+        row.appendChild(h('button', { class: 'pmain', title: 'View log', onclick: function () { if (SCAN && toCheck(m)) reopenCheck(m); else openSummary(m); }, onpointerenter: function () { loadEvents(m.id).catch(function () {}); }, onfocus: function () { loadEvents(m.id).catch(function () {}); } },
           h('span', { class: 'pdate mono', text: fmtDate(m.created_at) }),
           matchCell(m),
-          h('span', { class: 'pcomp', text: m.competition || '' }),
+          h('span', { class: 'pcomp', text: m.competition || '' }), SCAN && toCheck(m) ? h('span', { class: 'pby' }, h('span', { class: 'tochk', text: 'To check' })) : null,
           h('span', { class: 'picons' }, sharedNames(m).length ? h('span', { class: 'pnote pshare', title: 'Shared with ' + sharedNames(m).join(', ') }, groupIcon()) : null,
             hasNotes(m) ? h('span', { class: 'pnote', title: 'Has notes' }, noteIcon()) : null,
             h('span', { class: 'peye' }, eyeIcon()))));
@@ -2368,7 +2594,7 @@
     }
   }
   function removeMatch(id) {
-    S.matches = S.matches.filter(function (x) { return x.id !== id; });
+    S.matches = S.matches.filter(function (x) { return x.id !== id; }); if (SCAN) scanKeep(id);
     queue('matches', 'del', id);
     try { var c = readCache(); if (c.events) { delete c.events[id]; localStorage.setItem(ck(), JSON.stringify(c)); } } catch (e) {}
     if (S.matchId === id) switchMatch(null); else { writeCache(); renderHome(); }
