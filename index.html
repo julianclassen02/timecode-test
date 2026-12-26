@@ -101,7 +101,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .min{font:600 12px/1 var(--mono);min-height:12px;color:var(--text)}
 .tc{font:600 26px/1 var(--mono);color:var(--accent);letter-spacing:.01em}
 .tc.idle{color:var(--muted)}
-.testsite body::after{content:'Test';position:fixed;left:0;bottom:0;z-index:90;padding:3px 10px;border-radius:0 6px 0 0;background:var(--bad);color:#fff;font:600 11px/1.2 var(--sans);letter-spacing:.04em;pointer-events:none}
+.testsite body::after{content:'Test'}.testsite body[data-test]::after{content:attr(data-test)}.testsite body::after{position:fixed;left:0;bottom:0;z-index:90;padding:3px 10px;border-radius:0 6px 0 0;background:var(--bad);color:#fff;font:600 11px/1.2 var(--sans);letter-spacing:.04em;pointer-events:none}
 .testsite.touch body::after{left:26px;bottom:26px;border-radius:6px}
 .bigon #auth{visibility:hidden}.bigon body::after{display:none!important}
 .phone .brand{cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -875,8 +875,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798305213"></script>
-<script src="logic.js?v=1798305213"></script>
-<script src="app.js?v=1798305213"></script>
+<script src="config.js?v=1798305423"></script>
+<script src="logic.js?v=1798305423"></script>
+<script src="app.js?v=1798305423"></script>
 </body>
 </html>
