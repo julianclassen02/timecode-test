@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 232;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 233;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -953,10 +953,10 @@
     });
   }
   function openScan(files) {
-    var d = { id: uuid(), competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice() }, pages = [], lu = { shots: [], state: '', p: null, res: null }, busy = false, tok = 0;
+    var d = { id: uuid(), competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice() }, pages = [], busy = false;
     var hm = h('input', { id: 'nmHome', placeholder: 'Home team', autocomplete: 'off' }), aw = h('input', { id: 'nmAway', placeholder: 'Away team', autocomplete: 'off' });
     var now = new Date(), day = h('input', { type: 'date', id: 'scDate', 'aria-label': 'Date', value: now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2) });
-    var strip = h('div', { class: 'pgs' }), zone = h('button', { type: 'button', class: 'dz', onclick: function () { pickPhotos(addLineups); } }), go = h('button', { class: 'btn primary', text: 'Scan', onclick: scan });
+    var strip = h('div', { class: 'pgs' }), go = h('button', { class: 'btn primary', text: 'Scan', onclick: scan });
     function drawPages() {
       strip.textContent = '';
       pages.forEach(function (p, i) {
@@ -968,17 +968,6 @@
       if (list.length > MAX_PAGES - pages.length) toast('Up to ' + MAX_PAGES + ' pages');
       list = list.slice(0, MAX_PAGES - pages.length);
       for (var i = 0; i < list.length; i++) { try { pages.push(await pageImg(list[i])); } catch (e) { toast('Could not open that photo'); } drawPages(); }
-    }
-    function drawLu() {
-      zone.textContent = ''; zone.classList.toggle('has', !!lu.state);
-      if (!lu.state) { zone.appendChild(h('span', { class: 'dz1', text: 'Add lineup screenshots' })); return; }
-      zone.appendChild(lu.state === 'busy' ? h('span', { class: 'dz2 busy' }, h('span', { class: 'spin sm' }), 'Reading lineups\u2026') : lu.state === 'ok' ? h('span', { class: 'dz2 ok', text: '\u2713 Done' }) : h('span', { class: 'dz2 bad', text: lu.state }));
-    }
-    function addLineups(list) {
-      if (lu.state !== 'ok' && lu.state !== 'busy') lu.shots = [];
-      list.slice(0, MAX_SHOTS - lu.shots.length).forEach(function (f) { lu.shots.push({ blob: f, url: URL.createObjectURL(f) }); });
-      var t = ++tok; lu.state = 'busy'; drawLu();
-      lu.p = fetchLineups(lu.shots, d.id).then(function (o) { if (t !== tok) return; lu.res = lineupsFromParsed(o); lu.state = lu.res ? 'ok' : 'No players found'; }, function (e) { if (t === tok) lu.state = readErrorText(e); }).then(function () { if (t === tok) drawLu(); });
     }
     async function readPage(p, i, base) {
       if (p.res) return;
@@ -995,9 +984,7 @@
       var lab = h('span', { text: 'Reading log\u2026' }), wait = h('div', { class: 'scwait' }, h('span', { class: 'spin' }), lab);
       kids.forEach(function (k) { k.hidden = true; }); form.appendChild(wait);
       function count() { if (pages.length > 1) lab.textContent = 'Reading log\u2026 ' + n + ' of ' + pages.length + ' pages'; } count();
-      if (lu.state === 'busy') await lu.p;
-      var sq = function (i) { return lu.res ? lu.res[i].players.map(function (p) { return (p.number ? p.number + ' ' : '') + p.name; }) : []; };
-      var base = { home: hm.value.trim(), away: aw.value.trim(), date: day.value, homeSquad: sq(0), awaySquad: sq(1) }, bad = null;
+      var base = { home: hm.value.trim(), away: aw.value.trim(), date: day.value }, bad = null;
       await Promise.all(pages.map(function (p, i) { return readPage(p, i, base).then(function () { n++; count(); }, function (e) { bad = e; }); }));
       if (!form.contains(wait)) return;  /* closed while it was reading */
       wait.remove(); kids.forEach(function (k) { k.hidden = false; }); busy = false;
@@ -1006,19 +993,19 @@
       if (!rows.length) { toast('No log entries found'); pages.forEach(function (p) { p.res = null; }); return; }
       var nm = function (k) { return (pages.filter(function (p) { return p.res[k]; })[0] || { res: {} }).res[k] || ''; };
       var at = new Date((day.value || '2000-01-01') + 'T12:00:00'); if (!day.value || isNaN(at)) at = new Date();
-      var m = { id: d.id, user_id: S.uid, home: base.home || (lu.res && lu.res[0].name) || nm('home') || 'Home', away: base.away || (lu.res && lu.res[1].name) || nm('away') || 'Away', competition: d.competition, has_et: d.has_et, has_pens: d.has_pens,
-        lineups: [0, 1].map(function (i) { var l = lu.res && lu.res[i]; return { players: l ? l.players : [], formation: l ? l.formation : '', ct: d.ct[i] }; }), periods: {}, group_ids: [], share_notes: false, created_at: at.toISOString() };
+      var m = { id: d.id, user_id: S.uid, home: base.home || nm('home') || 'Home', away: base.away || nm('away') || 'Away', competition: d.competition, has_et: d.has_et, has_pens: d.has_pens,
+        lineups: [0, 1].map(function (i) { return { players: [], formation: '', ct: d.ct[i] }; }), periods: {}, group_ids: [], share_notes: false, created_at: at.toISOString() };
       rows.forEach(function (r) { if (!r.k) placeName(r, m); });
       openCheck(m, rows, pages.map(function (p) { return { src: p.src, w: p.w, h: p.h }; }), true);
     }
     var comp = compFields(d, null, null), cf = comp.querySelector('.cfield'), box = function (l, el) { return h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: l }), el); };
     var body = h('div', { class: 'nmx scx' }, box('Pages', strip),
       box('Teams', h('div', { class: 'nmteams' }, teamBox(d, hm, 0, 'Home team colour'), h('span', { class: 'nmv', text: 'vs' }), teamBox(d, aw, 1, 'Away team colour'))),
-      h('div', { class: 'scduo nmcomp' }, box('Competition', cf), box('Date', h('div', { class: 'cfield' }, day))), box('Lineups', zone));
+      h('div', { class: 'scduo nmcomp' }, box('Competition', cf), box('Date', h('div', { class: 'cfield' }, day))));
     openModal('Scan log', body, [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), go]);
     $('modal').style.width = 'min(600px,calc(100% - 32px))'; $('modal').style.overflow = 'visible'; $('modal').classList.add('nmmodal');
     $('modal').onclick = function (e) { if (!e.target.closest('.nmteam')) document.querySelectorAll('.nmpop').forEach(function (p) { p.hidden = true; }); };
-    drawPages(); drawLu(); addPages(files);
+    drawPages(); addPages(files);
   }
   function scanWhy(e) { var c = e && e.message; return c === 'too_long' ? 'Too much on one page. Take two photos of it.' : c === 'too_many' ? 'This log has been scanned too many times' : /^(no_key|rate_limited|no_sessions|monthly_limit)$/.test(c) ? readErrorText(e) : 'Could not read the log. Try again.'; }
   /* What the reader sent, as rows: t timecode text, m minute text, n name, d description, c clip, un: the parts to check, b: [page, top, bottom] in the photo. */
