@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 235;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 236;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -996,7 +996,7 @@
       var m = { id: d.id, user_id: S.uid, home: base.home || nm('home') || 'Home', away: base.away || nm('away') || 'Away', competition: d.competition, has_et: d.has_et, has_pens: d.has_pens,
         lineups: [0, 1].map(function (i) { return { players: [], formation: '', ct: d.ct[i] }; }), periods: {}, group_ids: gid ? [gid] : [], share_notes: false, created_at: at.toISOString() };
       rows.forEach(function (r) { if (!r.k) placeName(r, m); });
-      openCheck(m, rows, pages.map(function (p) { return { src: p.src, w: p.w, h: p.h }; }), true);
+      openCheck(m, rows, pages.map(function (p) { return { src: p.src, w: p.w, h: p.h, x: p.res.cols || {} }; }), true);
     }
     var comp = compFields(d, null, null), cf = comp.querySelector('.cfield'), box = function (l, el) { return h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: l }), el); };
     var body = h('div', { class: 'nmx scx' }, box('Pages', strip),
@@ -1064,9 +1064,8 @@
     }), (kept && kept.p) || [], false);
   }
   function openCheck(m, rows, pics, fresh) {
-    var gone = [], dirty = fresh, cur = null, list = h('div', { class: 'sum sclist' }), photo = h('div', { class: 'scphoto' }), pill = h('button', { class: 'tochk', type: 'button', onclick: next }), save = h('button', { class: 'btn sm primary', text: 'Save', onclick: keep });
-    pics.forEach(function (p) { p.el = h('div', { class: 'scim' }, h('img', { src: p.src, alt: '' })); photo.appendChild(p.el); });
-    var hl = h('div', { class: 'schl' }), body = h('div', { class: 'scn' }, pics.length ? photo : null, list);
+    var gone = [], dirty = fresh, cur = null, list = h('div', { class: 'sum sclist' }), pill = h('button', { class: 'tochk', type: 'button', onclick: next }), save = h('button', { class: 'btn sm primary', text: 'Save', onclick: keep });
+    var body = h('div', { class: 'scn' }, list);
     openModal('', body); var mod = $('modal'), x = mod.querySelector('.mh button'); mod.className = 'modal big sumodal scmodal nmmodal';
     [0, 1].forEach(function (i) { mod.style.setProperty(i ? '--away' : '--home', ctColor(teamCt(m, i))); });
     var xb = h('button', { class: 'btn quiet xbtn', 'aria-label': 'Close', text: '\u00d7', onclick: function () { if (!dirty) { closeModal(); return; } if (ask.hidden) { shut(); ask.hidden = false; } else ask.hidden = true; } }); x.replaceWith(xb); xb.before(h('span', { class: 'sumtools' }, pill, save));
@@ -1085,14 +1084,9 @@
       list.scrollTop = at;
     }
     function shut() { var p = list.querySelector('.scpop'); if (p) p.remove(); if (cur) cur.classList.remove('on'); cur = null; body.classList.remove('typing'); }
-    function show(r) {  /* the row on the photo */
-      hl.remove(); var p = r.b && pics[r.b[0]]; if (!p) return;
-      hl.style.top = Math.max(0, r.b[1] / 10 - .4) + '%'; hl.style.height = (r.b[2] - r.b[1]) / 10 + .8 + '%'; p.el.appendChild(hl);
-      photo.scrollTop = p.el.offsetTop + p.el.clientHeight * (r.b[1] + r.b[2]) / 2000 - photo.clientHeight / 2;
-    }
     function edit(r, f, el, name) {
       var was = cur === el; shut(); if (was) return;
-      ask.hidden = true; show(r); cur = el; el.classList.add('on');
+      ask.hidden = true; cur = el; el.classList.add('on');
       var val = f === 't' ? r.t : r[f], num = f === 't' || f === 'c', inp = h('input', { class: 'scin' + (num ? ' mono' : ''), value: val, 'aria-label': name, autocomplete: 'off', autocapitalize: f === 'n' ? 'words' : 'off', spellcheck: 'false', enterkeyhint: 'done' });
       if (num && (f === 't' || /^[\d?\s]*$/.test(val))) inp.inputMode = 'numeric';
       function done() {
@@ -1104,13 +1098,18 @@
         draw();
       }
       inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(); } else if (e.key === 'Escape') shut(); });
-      var p = r.b && pics[r.b[0]], crop = null, row = el.closest('.lr');
-      var pop = h('div', { class: 'scpop' }, p ? (crop = h('div', { class: 'sccrop' }, h('img', { src: p.src, alt: '' }))) : null, h('div', { class: 'scline' }, inp, h('button', { class: 'btn primary', type: 'button', text: 'Done', onclick: done })),
+      var p = pics[r.b ? r.b[0] : 0], crop = null, row = el.closest('.lr');
+      var pop = h('div', { class: 'scpop' }, p ? (crop = h('div', { class: 'sccrop' }, h('div', { class: 'scim' }, h('img', { src: p.src, alt: '' })))) : null, h('div', { class: 'scline' }, inp, h('button', { class: 'btn primary', type: 'button', text: 'Done', onclick: done })),
         h('button', { class: 'scdel', type: 'button', text: 'Delete row', onclick: function () { var i = rows.indexOf(r); rows.splice(i, 1); if (r.src) gone.push(r.id); dirty = true; draw(); toast('Row deleted', 'Undo', function () { rows.splice(i, 0, r); gone = gone.filter(function (g) { return g !== r.id; }); if (mod.contains(list)) draw(); }); } }));
       row.after(pop); body.classList.add('typing');
-      if (crop) {  /* the written line across the pop-up, a little larger than the page; it can be dragged sideways */
-        var im = crop.firstChild, W = crop.clientWidth * 1.7, H = W * p.h / p.w, top = r.b[1] / 1000 * H, lh = (r.b[2] - r.b[1]) / 1000 * H, ch = Math.min(96, Math.max(54, lh + 22));
-        im.style.width = W + 'px'; im.style.marginTop = -Math.max(0, top + lh / 2 - ch / 2) + 'px'; crop.style.height = ch + 'px'; if (f === 'c') crop.scrollLeft = W;
+      if (crop) {  /* that part of the photo, larger, with the line marked. It can be dragged any way, as the line's place is only the reader's estimate. */
+        var im = crop.firstChild, W = crop.clientWidth * 1.7, H = W * p.h / p.w; im.style.width = W + 'px'; im.style.height = H + 'px';
+        if (r.b) {
+          var top = r.b[1] / 1000 * H, lh = (r.b[2] - r.b[1]) / 1000 * H; im.appendChild(h('div', { class: 'schl', style: 'top:' + (top - 3) + 'px;height:' + (lh + 6) + 'px' }));
+          crop.scrollTop = top + lh / 2 - crop.clientHeight / 2;
+        }
+        var cx = p.x && p.x[f], l = Array.isArray(cx) ? Number(cx[0]) / 1000 * W : NaN, wide = Array.isArray(cx) ? (Number(cx[1]) - Number(cx[0])) / 1000 * W : 0;
+        if (l >= 0 && wide > 0) crop.scrollLeft = wide > crop.clientWidth - 24 ? l - 12 : l + wide / 2 - crop.clientWidth / 2;  /* that column in view */
       }
       var q = val.indexOf('?'); inp.focus({ preventScroll: true }); if (num && q >= 0) inp.setSelectionRange(q, q + 1); else inp.setSelectionRange(val.length, val.length);
       var up = function () { if (list.contains(pop)) list.scrollTop = row.offsetTop - list.offsetTop - 6; }; up(); setTimeout(up, 350);
@@ -1118,7 +1117,7 @@
     async function keep() {
       if (!rows.length) { toast('Nothing to save'); return; }
       save.disabled = true; var o = scanEvents(m, rows), n = left(), boxes = {}; rows.forEach(function (r) { if (r.b) boxes[r.id] = r.b; });
-      await scanKeep(m.id, n && pics.length ? { b: boxes, p: pics.map(function (p) { return { src: p.src, w: p.w, h: p.h }; }), u: S.uid } : null);
+      await scanKeep(m.id, n && pics.length ? { b: boxes, p: pics.map(function (p) { return { src: p.src, w: p.w, h: p.h, x: p.x }; }), u: S.uid } : null);
       m.periods = o.periods; m.score = o.score; if (!m.ended_at) m.ended_at = new Date().toISOString();
       if (fresh) S.matches.unshift(m); else S.matches = S.matches.map(function (y) { return y.id === m.id ? m : y; });
       saveMatch(m); o.events.forEach(function (e) { queue('events', 'up', e.id, e); }); gone.forEach(function (id) { queue('events', 'del', id); });
@@ -1127,7 +1126,7 @@
       if (homeTab !== 'mine') (async function (tab) { for (var i = 0; i < 100 && outbox.some(function (o) { return o.id === m.id; }); i++) await new Promise(function (r) { setTimeout(r, 150); }); if (homeTab === tab) fetchGroupLogs(tab); })(homeTab);
       if (fresh) setTimeout(fetchUsage, 3000);
     }
-    draw(); if (rows[0]) show(rows[0]); hl.remove();
+    draw();
   }
   /* ================= groups ================= */
   /* A group sees the finished logs its members share with it. Other people's logs come from the group_* functions on the
