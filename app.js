@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 233;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 234;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -909,7 +909,6 @@
     openModal('New match', body, [links, h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Enter', onclick: go })]);
     var mh = $('modal').querySelector('.mh'); var oldClose = mh.querySelector('button'); if (oldClose) oldClose.replaceWith(x);
     $('modal').style.width = 'min(600px,calc(100% - 32px))'; $('modal').style.overflow = 'visible'; $('modal').classList.add('nmmodal');
-    $('modal').onclick = function (e) { if (!e.target.closest('.nmteam')) document.querySelectorAll('.nmpop').forEach(function (p) { p.hidden = true; }); };
     /* the whole window takes dropped screenshots (set after openModal, which clears old handlers) */
     var win = $('modal');
     win.ondragover = function (e) { e.preventDefault(); zone.classList.add('over'); };
@@ -953,6 +952,7 @@
     });
   }
   function openScan(files) {
+    var gid = groupById(homeTab) ? homeTab : null;  /* scanned from a group's tab: the log is shared with that group */
     var d = { id: uuid(), competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice() }, pages = [], busy = false;
     var hm = h('input', { id: 'nmHome', placeholder: 'Home team', autocomplete: 'off' }), aw = h('input', { id: 'nmAway', placeholder: 'Away team', autocomplete: 'off' });
     var now = new Date(), day = h('input', { type: 'date', id: 'scDate', 'aria-label': 'Date', value: now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2) });
@@ -994,7 +994,7 @@
       var nm = function (k) { return (pages.filter(function (p) { return p.res[k]; })[0] || { res: {} }).res[k] || ''; };
       var at = new Date((day.value || '2000-01-01') + 'T12:00:00'); if (!day.value || isNaN(at)) at = new Date();
       var m = { id: d.id, user_id: S.uid, home: base.home || nm('home') || 'Home', away: base.away || nm('away') || 'Away', competition: d.competition, has_et: d.has_et, has_pens: d.has_pens,
-        lineups: [0, 1].map(function (i) { return { players: [], formation: '', ct: d.ct[i] }; }), periods: {}, group_ids: [], share_notes: false, created_at: at.toISOString() };
+        lineups: [0, 1].map(function (i) { return { players: [], formation: '', ct: d.ct[i] }; }), periods: {}, group_ids: gid ? [gid] : [], share_notes: false, created_at: at.toISOString() };
       rows.forEach(function (r) { if (!r.k) placeName(r, m); });
       openCheck(m, rows, pages.map(function (p) { return { src: p.src, w: p.w, h: p.h }; }), true);
     }
@@ -1004,7 +1004,6 @@
       h('div', { class: 'scduo nmcomp' }, box('Competition', cf), box('Date', h('div', { class: 'cfield' }, day))));
     openModal('Scan log', body, [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), go]);
     $('modal').style.width = 'min(600px,calc(100% - 32px))'; $('modal').style.overflow = 'visible'; $('modal').classList.add('nmmodal');
-    $('modal').onclick = function (e) { if (!e.target.closest('.nmteam')) document.querySelectorAll('.nmpop').forEach(function (p) { p.hidden = true; }); };
     drawPages(); addPages(files);
   }
   function scanWhy(e) { var c = e && e.message; return c === 'too_long' ? 'Too much on one page. Take two photos of it.' : c === 'too_many' ? 'This log has been scanned too many times' : /^(no_key|rate_limited|no_sessions|monthly_limit)$/.test(c) ? readErrorText(e) : 'Could not read the log. Try again.'; }
@@ -1124,7 +1123,9 @@
       if (fresh) S.matches.unshift(m); else S.matches = S.matches.map(function (y) { return y.id === m.id ? m : y; });
       saveMatch(m); o.events.forEach(function (e) { queue('events', 'up', e.id, e); }); gone.forEach(function (id) { queue('events', 'del', id); });
       evMem[m.id] = o.events; evLoading[m.id] = Promise.resolve(o.events);
-      closeModal(); homeTab = 'mine'; renderHome(); toast('Log saved to Past matches'); if (fresh) setTimeout(fetchUsage, 3000);
+      closeModal(); renderHome(); toast(savedText(m));
+      if (homeTab !== 'mine') (async function (tab) { for (var i = 0; i < 100 && outbox.some(function (o) { return o.id === m.id; }); i++) await new Promise(function (r) { setTimeout(r, 150); }); if (homeTab === tab) fetchGroupLogs(tab); })(homeTab);
+      if (fresh) setTimeout(fetchUsage, 3000);
     }
     draw(); if (rows[0]) show(rows[0]); hl.remove();
   }
@@ -1146,8 +1147,11 @@
     return groups;
   }
   async function fetchGroupLogs(id) {
+    /* your own log that is still on its way to the server is shown already */
+    var wait = S.matches.filter(function (m) { return m.ended_at && (m.group_ids || []).indexOf(id) >= 0 && outbox.some(function (o) { return o.t === 'matches' && o.op === 'up' && o.id === m.id; }); }).map(function (m) { return Object.assign({}, m, { mine: true }); });
     try {
       var r = id === '@me' ? await sb.rpc('shared_with_me') : await sb.rpc('group_matches', { gid: id }); if (r.error) throw r.error;
+      wait.forEach(function (m) { if (!r.data.some(function (x) { return x.id === m.id; })) r.data.push(m); }); if (wait.length) r.data.sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
       r.data.forEach(function (x) { x.shared = true; });
       var same = grpLogs[id] && JSON.stringify(grpLogs[id]) === JSON.stringify(r.data);
       grpLogs[id] = r.data; if (!same && homeTab === id && !match()) drawGroupLogs();
@@ -1513,11 +1517,11 @@
       var mon = new Date(m.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
       if (mon !== lastMonth) { box.appendChild(h('div', { class: 'pmonth', text: mon })); lastMonth = mon; }
       function pre() { loadEvents(m.id, true).catch(function () {}); }
-      var row = h('div', { class: 'prow' }); box.appendChild(row);
+      var row = h('div', { class: 'prow' }), own = SCAN && m.mine ? S.matches.filter(function (y) { return y.id === m.id && toCheck(y); })[0] : null; box.appendChild(row);
       function plain() {
         row.textContent = ''; row.classList.remove('asking');
-        row.appendChild(h('button', { class: 'pmain gmain', title: 'View log', onclick: function () { openSummary(m); }, onpointerenter: pre, onfocus: pre },
-        h('span', { class: 'pdate mono', text: fmtDate(m.created_at) }), matchCell(m), h('span', { class: 'pcomp', text: m.competition || '' }), h('span', { class: 'pby', title: 'Logged by ' + m.by, text: m.mine ? 'You' : m.by }), h('span', { class: 'peye' }, eyeIcon())));
+        row.appendChild(h('button', { class: 'pmain gmain', title: 'View log', onclick: function () { if (own) reopenCheck(own); else openSummary(m); }, onpointerenter: pre, onfocus: pre },
+        h('span', { class: 'pdate mono', text: fmtDate(m.created_at) }), matchCell(m), h('span', { class: 'pcomp', text: m.competition || '' }), h('span', { class: 'pby', title: 'Logged by ' + m.by, text: own ? '' : m.mine ? 'You' : m.by }, own ? h('span', { class: 'tochk', text: 'To check' }) : null), h('span', { class: 'peye' }, eyeIcon())));
         row.appendChild(homeTab === '@me' ? h('button', { class: 'pdel', 'aria-label': 'Remove from my list', title: 'Remove from my list', text: '\u00d7', onclick: ask }) : h('span'));
       }
       function ask() {
@@ -2534,7 +2538,7 @@
     if (PHONE && S.matches.length) wrap.appendChild(h('div', { class: 'lapnote', text: 'Log matches on a laptop or iPad' }));
     var all = S.matches.slice().sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
     /* the count sits right above the column of view icons */
-    wrap.appendChild(h('div', { class: 'phead' }, h('div', { class: 'phin' }, h('span', { class: 'ptitle' }, h('span', { text: 'Past matches' }), SCAN && homeTab === 'mine' ? h('button', { class: 'btn sm scanb', type: 'button', onclick: startScan }, scanIcon(), 'Scan log') : null), homeTab !== 'mine' ? h('span', { class: 'pcount', text: String((grpLogs[homeTab] || []).length) }) : all.length ? h('span', { class: 'pcount', text: String(all.length) }) : h('span')), h('span')));
+    wrap.appendChild(h('div', { class: 'phead' }, h('div', { class: 'phin' }, h('span', { class: 'ptitle' }, h('span', { text: 'Past matches' }), SCAN && homeTab !== '@me' ? h('button', { class: 'btn sm scanb', type: 'button', onclick: startScan }, scanIcon(), 'Scan log') : null), homeTab !== 'mine' ? h('span', { class: 'pcount', text: String((grpLogs[homeTab] || []).length) }) : all.length ? h('span', { class: 'pcount', text: String(all.length) }) : h('span')), h('span')));
 
     if (groups.length || sharedLogs().length) wrap.appendChild(groupTabs());
     var mine = homeTab === 'mine', draw = mine ? drawMine : drawGroupLogs, gq = null;
@@ -3112,6 +3116,8 @@
     $('settingsScrim').addEventListener('mousedown', function (e) { if (e.target === $('settingsScrim')) closeSettings(); });
     /* New match only closes with its own buttons, so a stray click or Esc never loses what was typed */
     function sticky() { return $('modal').classList.contains('nmmodal'); }
+    /* a tap or focus anywhere else closes an open team colour slider */
+    ['pointerdown', 'focusin'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target.closest && e.target.closest('.nmpop, .nmsw')) return; document.querySelectorAll('.nmpop').forEach(function (p) { p.hidden = true; }); }, true); });
     $('modalScrim').addEventListener('mousedown', function (e) { if (e.target === $('modalScrim') && !sticky()) closeModal(); });
     /* example screenshots sit above the New match pop-up; Esc or click outside closes only them */
     function closeEx() { $('exScrim').hidden = true; }
