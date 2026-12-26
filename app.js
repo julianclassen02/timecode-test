@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 236;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 237;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -951,6 +951,11 @@
       img.onerror = function () { URL.revokeObjectURL(u); rej(new Error('image')); }; img.src = u;
     });
   }
+  /* The photo on the whole screen; a tap anywhere closes it. */
+  function previewPage(src, name) {
+    if (document.activeElement) document.activeElement.blur();
+    var v = h('button', { type: 'button', class: 'pgview', 'aria-label': 'Close preview', onclick: function () { v.remove(); } }, h('img', { src: src, alt: name })); document.body.appendChild(v);
+  }
   function openScan(files) {
     var gid = groupById(homeTab) ? homeTab : null;  /* scanned from a group's tab: the log is shared with that group */
     var d = { id: uuid(), competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice() }, pages = [], busy = false;
@@ -960,7 +965,7 @@
     function drawPages() {
       strip.textContent = '';
       pages.forEach(function (p, i) {
-        strip.appendChild(h('span', { class: 'pg' }, h('img', { src: p.src, alt: 'Page ' + (i + 1) }), h('button', { type: 'button', class: 'shotx', 'aria-label': 'Remove page ' + (i + 1), text: '\u00d7', onclick: function () { pages.splice(i, 1); drawPages(); } })));
+        strip.appendChild(h('span', { class: 'pg' }, h('button', { type: 'button', class: 'pgo', 'aria-label': 'Preview page ' + (i + 1), onclick: function () { previewPage(p.src, 'Page ' + (i + 1)); } }, h('img', { src: p.src, alt: '' })), h('button', { type: 'button', class: 'shotx', 'aria-label': 'Remove page ' + (i + 1), text: '\u00d7', onclick: function () { pages.splice(i, 1); drawPages(); } })));
       });
       if (pages.length < MAX_PAGES) strip.appendChild(h('button', { type: 'button', class: 'pg add', onclick: function () { pickPhotos(addPages); } }, (function () { var s = h('span', { 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 3v14M3 10h14"/></svg>'; return s; })(), 'Add page'));
     }
