@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 237;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 238;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1156,6 +1156,8 @@
     try {
       var r = id === '@me' ? await sb.rpc('shared_with_me') : await sb.rpc('group_matches', { gid: id }); if (r.error) throw r.error;
       wait.forEach(function (m) { if (!r.data.some(function (x) { return x.id === m.id; })) r.data.push(m); }); if (wait.length) r.data.sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
+      /* and one you have just taken out of the group stays gone while that is still being saved */
+      if (id !== '@me') r.data = r.data.filter(function (x) { var y = x.mine && S.matches.filter(function (z) { return z.id === x.id; })[0]; return !y || (y.group_ids || []).indexOf(id) >= 0; });
       r.data.forEach(function (x) { x.shared = true; });
       var same = grpLogs[id] && JSON.stringify(grpLogs[id]) === JSON.stringify(r.data);
       grpLogs[id] = r.data; if (!same && homeTab === id && !match()) drawGroupLogs();
@@ -1521,12 +1523,21 @@
       var mon = new Date(m.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
       if (mon !== lastMonth) { box.appendChild(h('div', { class: 'pmonth', text: mon })); lastMonth = mon; }
       function pre() { loadEvents(m.id, true).catch(function () {}); }
-      var row = h('div', { class: 'prow' }), own = SCAN && m.mine ? S.matches.filter(function (y) { return y.id === m.id && toCheck(y); })[0] : null; box.appendChild(row);
+      var row = h('div', { class: 'prow' }), my = m.mine && homeTab !== '@me' ? S.matches.filter(function (y) { return y.id === m.id; })[0] : null, own = SCAN && my && toCheck(my) ? my : null, gid = homeTab; box.appendChild(row);
       function plain() {
         row.textContent = ''; row.classList.remove('asking');
         row.appendChild(h('button', { class: 'pmain gmain', title: 'View log', onclick: function () { if (own) reopenCheck(own); else openSummary(m); }, onpointerenter: pre, onfocus: pre },
         h('span', { class: 'pdate mono', text: fmtDate(m.created_at) }), matchCell(m), h('span', { class: 'pcomp', text: m.competition || '' }), h('span', { class: 'pby', title: 'Logged by ' + m.by, text: own ? '' : m.mine ? 'You' : m.by }, own ? h('span', { class: 'tochk', text: 'To check' }) : null), h('span', { class: 'peye' }, eyeIcon())));
-        row.appendChild(homeTab === '@me' ? h('button', { class: 'pdel', 'aria-label': 'Remove from my list', title: 'Remove from my list', text: '\u00d7', onclick: ask }) : h('span'));
+        row.appendChild(homeTab === '@me' ? h('button', { class: 'pdel', 'aria-label': 'Remove from my list', title: 'Remove from my list', text: '\u00d7', onclick: ask }) : my ? h('button', { class: 'pdel', 'aria-label': 'Remove from group', title: 'Remove from group', text: '\u00d7', onclick: askGroup }) : h('span'));
+      }
+      /* only your own logs: it leaves this group and stays in your Past matches */
+      function askGroup() {
+        var gn = (groupById(gid) || {}).name || 'this group'; row.textContent = ''; row.classList.add('asking');
+        row.appendChild(h('span', { class: 'pq' }, 'Remove ' + m.home + ' v ' + m.away + ' from ' + gn + '?'));
+        row.appendChild(h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), h('button', { class: 'btn sm danger', text: 'Remove', onclick: function () {
+          my.group_ids = (my.group_ids || []).filter(function (y) { return y !== gid; }); saveMatch(my);
+          grpLogs[gid] = (grpLogs[gid] || []).filter(function (y) { return y.id !== m.id; }); renderHome(); toast('Log removed from ' + gn);
+        } })));
       }
       function ask() {
         row.textContent = ''; row.classList.add('asking');
