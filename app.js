@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 284;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 285;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3737,11 +3737,18 @@
   }
 
   /* ================= updates ================= */
-  /* Looks every 15 minutes (and on coming back to the tab) whether the site has a newer version than this page. */
-  var myBuild = (function () { var t = document.querySelector('script[src*="app.js?v="]'); return t ? t.src.split('?v=')[1] : ''; })(), newBuild = '', askedBuild = '', lookedAt = Date.now();
+  /* Looks at the start, on every return to the app and every 5 minutes whether the site has a newer version than this page.
+     The look goes past the browser's saved copy and renews it, so the next start is the new version in any case. */
+  var myBuild = (function () { var t = document.querySelector('script[src*="app.js?v="]'); return t ? t.src.split('?v=')[1] : ''; })(), newBuild = '', askedBuild = '', lookedAt = 0, begun = Date.now(), touched = false;
+  ['pointerdown', 'keydown'].forEach(function (e) { window.addEventListener(e, function () { touched = true; }, true); });
   async function lookForUpdate() {
-    if (!myBuild || Date.now() - lookedAt < 5 * 60000) return; lookedAt = Date.now();
-    try { var r = await fetch(location.pathname, { cache: 'no-store' }), v = r.ok && /app\.js\?v=(\d+)/.exec(await r.text()); if (v && Number(v[1]) > Number(myBuild)) { newBuild = v[1]; offerUpdate(); } } catch (e) { /* offline */ }
+    if (!myBuild || Date.now() - lookedAt < 20000) return; lookedAt = Date.now();
+    try { var r = await fetch(location.pathname + location.search, { cache: 'reload' }), v = r.ok && /app\.js\?v=(\d+)/.exec(await r.text()); if (v && Number(v[1]) > Number(myBuild)) {
+      newBuild = v[1];
+      /* just opened and nothing done yet: straight to the new version. Once per version, so it can never loop. */
+      if (S.uid && !touched && Date.now() - begun < 6000 && !match() && !overlayOpen() && sessionStorage.getItem('ml:fresh') !== newBuild) { sessionStorage.setItem('ml:fresh', newBuild); location.reload(); return; }
+      offerUpdate();
+    } } catch (e) { /* offline */ }
   }
   /* Signed out there is nothing to lose, so the sign-in page refreshes itself, unless something is typed or the phone clock is open. Once per version, so it can never loop. */
   var freshAt = 0;
@@ -3782,7 +3789,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { beat(); fetchIdle(); syncHome(); } }); window.addEventListener('online', beat);
   setInterval(function () { if (!document.hidden && S.uid && !match()) checkLink().then(fetchInvites).then(fetchShared); }, 45000);
   setInterval(function () { if (invites.length) showInvite(); }, 1500);
-  setInterval(lookForUpdate, 15 * 60000); setInterval(offerUpdate, 3000);
+  setInterval(lookForUpdate, 5 * 60000); setTimeout(lookForUpdate, 600); setInterval(offerUpdate, 3000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { lookForUpdate(); freshSignIn(); } });
   setTimeout(freshSignIn, 1500);
   document.addEventListener('visibilitychange', checkEnded);
