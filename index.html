@@ -790,7 +790,12 @@ body.dragsub .pp.sbd{opacity:.4}
 .modal.page{display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}.page>.mh,.page>.mf{flex:none;padding-left:22px;padding-right:22px}.page>.mh{padding-top:14px;padding-bottom:14px}.page>.mf{padding-top:12px;padding-bottom:12px;align-items:center}.page>.mb{flex:1;min-height:0;overflow:auto;overflow-x:hidden;align-content:start;padding-left:22px;padding-right:22px}.page>.mb:not(.plansb){padding-top:22px;padding-bottom:22px}.mf .backb{margin-right:auto}.mf .backb:has(+.stay){margin-right:0}.mf .stay{margin-right:auto}.accfold{width:100%;text-align:left;cursor:pointer}.accfold .chev{margin-left:auto;display:grid;color:var(--muted);transition:transform .15s ease}.accfold[aria-expanded=true] .chev{transform:rotate(180deg)}.accm{padding:0 14px 14px}.accm .btn{width:100%;height:42px;justify-content:center}
 #modalScrim.over{background:none}#settingsScrim.under:not(.paged) .drawer,#settingsScrim.paged .drawer>*,#modalScrim.ex>.modal{visibility:hidden}
 .scrim{transition:opacity .25s ease,display .25s allow-discrete}.scrim>*{transition:transform .25s cubic-bezier(.2,.7,.3,1)}.scrim[hidden]{opacity:0;pointer-events:none;transition-duration:.2s}.scrim[hidden]>*{transform:translateY(8px) scale(.985);transition-duration:.2s}
-@starting-style{.scrim{opacity:0}.scrim>*{transform:translateY(8px) scale(.985)}}@keyframes soft{from{opacity:0}}.scrim .menu,.scrim .nmpop,.scrim .scpop{animation:soft .12s ease-out}#modalScrim.cut,#modalScrim.cut>*{transition:none}
+@starting-style{.scrim{opacity:0}.scrim>*{transform:translateY(8px) scale(.985)}}@keyframes soft{from{opacity:0}}
+/* iPhone: logs are a sheet from the bottom with a line to pull it down by */
+.phone .modal.big.sheet{position:relative;height:calc(100% - 10px);max-height:none;margin:10px 0 0;border-radius:16px 16px 0 0}.sheet::before{content:'';position:absolute;z-index:7;top:7px;left:50%;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:var(--line2)}.phone .sheet>.mh{padding-top:20px;touch-action:none}.sheet>.sum{overscroll-behavior:contain}
+.scrim.sheeted{transition:opacity .35s ease,background-color .3s ease,display .35s allow-discrete}.scrim.sheeted>.sheet{transition:transform .42s cubic-bezier(.32,.72,0,1)}.scrim.sheeted[hidden]{transition-duration:.3s}.scrim.sheeted[hidden]>.sheet{transform:translateY(100%);transition:transform .3s cubic-bezier(.3,.3,.6,1)}
+@starting-style{.scrim.sheeted>.sheet{transform:translateY(100%)}}
+.scrim .menu,.scrim .nmpop,.scrim .scpop{animation:soft .12s ease-out}#modalScrim.cut,#modalScrim.cut>*{transition:none}
 .phone .modal.page>.plansb{padding:14px 16px}.phone .plans{gap:10px}.phone .plan,.phone .plan:last-child{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;align-items:baseline;padding:14px 16px 16px;border:1px solid var(--line2);border-radius:10px;background:var(--raise)}.phone .plan.on{background:transparent}.phone .plan h3{font-size:17px}.phone .plan .pprice{grid-column:2}.phone .pprice b{font-size:24px}.phone .pnum,.phone .plan ul,.phone .plan>:last-child{grid-column:1/3;grid-row:auto}.phone .pnum{margin:2px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:14.5px}.phone .plan ul{margin:0 0 14px;gap:6px;font-size:14px}.phone .plan>:last-child{margin:0}.phone .plan .btn{height:42px}.phone .pcur{text-align:left}
 /* one plan on its own: the phone's card on every screen */
 .modal.page.solo{width:min(400px,calc(100% - 32px))!important}.modal.page.solo>.plansb{padding:14px 16px}.solo .plans{gap:10px}.solo .plan,.solo .plan:last-child{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;align-items:baseline;padding:14px 16px 16px;border:1px solid var(--line2);border-radius:10px;background:var(--raise)}.solo .plan.on{background:transparent}.solo .plan h3{font-size:17px}.solo .plan .pprice{grid-column:2}.solo .pprice b{font-size:24px}.solo .pnum,.solo .plan ul,.solo .plan>:last-child{grid-column:1/3;grid-row:auto}.solo .pnum{margin:2px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:14.5px}.solo .plan ul{margin:0 0 14px;gap:6px;font-size:14px}.solo .plan>:last-child{margin:0}.solo .plan .btn{height:42px}.solo .pcur{text-align:left}
@@ -884,8 +889,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798385534"></script>
-<script src="logic.js?v=1798385534"></script>
-<script src="app.js?v=1798385534"></script>
+<script src="config.js?v=1798385928"></script>
+<script src="logic.js?v=1798385928"></script>
+<script src="app.js?v=1798385928"></script>
 </body>
 </html>
