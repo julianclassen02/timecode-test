@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 246;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 247;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -329,6 +329,9 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.defaultPrevented && e.target.tagName === 'INPUT' && !e.target.form && e.target.closest('.scrim')) e.target.blur(); });
     fit(); window.addEventListener('resize', fit);
     var later = function () { if (!document.hidden) [0, 350, 1000].forEach(function (t) { setTimeout(fit, t); }); };
+    /* no pinch or double-tap zoom: iOS does not always follow the viewport tag */
+    ['gesturestart', 'gesturechange'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
+    document.addEventListener('touchmove', function (e) { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
     document.addEventListener('visibilitychange', later); window.addEventListener('pageshow', later); window.addEventListener('focus', later); if (v) { v.addEventListener('resize', fit); v.addEventListener('scroll', fit); }
     $('nFoot').textContent = 'Close notes'; $('nFoot').addEventListener('click', function () { closeNotes(); });
   })();
