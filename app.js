@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 247;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 248;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1117,7 +1117,35 @@
   /* The photo on the whole screen; a tap anywhere closes it. */
   function previewPage(src, name) {
     if (document.activeElement) document.activeElement.blur();
-    var v = h('button', { type: 'button', class: 'pgview', 'aria-label': 'Close preview', onclick: function () { v.remove(); } }, h('img', { src: src, alt: name })); document.body.appendChild(v);
+    var img = h('img', { src: src, alt: name, draggable: 'false' }), v = h('button', { type: 'button', class: 'pgview', 'aria-label': 'Close preview', onclick: function () { if (!moved) v.remove(); } }, img);
+    /* two fingers zoom up to 5 times around the point between them, one finger moves the photo, a tap closes */
+    var z = 1, x = 0, y = 0, sx = 0, sy = 0, last = null, moved = false;  /* x, y: where the fingers want it, sx, sy: where it is shown */
+    var settle = function () { x = sx; y = sy; };
+    var read = function (e) {
+      var t = e.touches, n = t.length, b = v.getBoundingClientRect(); if (!n) return null; var two = n > 1, X = two ? (t[0].clientX + t[1].clientX) / 2 : t[0].clientX, Y = two ? (t[0].clientY + t[1].clientY) / 2 : t[0].clientY;
+      return { n: Math.min(n, 2), x: X - b.left - b.width / 2, y: Y - b.top - b.height / 2, d: two ? Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) : 0 };
+    };
+    var place = function () {
+      /* where the photo sits without zoom, from the middle of the screen: it never leaves the screen */
+      var cx = img.offsetLeft + img.offsetWidth / 2 - v.clientWidth / 2, cy = img.offsetTop + img.offsetHeight / 2 - v.clientHeight / 2;
+      var hold = function (p, c, size, room) { var free = Math.max(0, (size * z - room) / 2); return z === 1 ? 0 : Math.min(free, Math.max(-free, p + c)) - c; };
+      sx = hold(x, cx, img.offsetWidth, v.clientWidth); sy = hold(y, cy, img.offsetHeight, v.clientHeight);
+      img.style.transform = z === 1 ? '' : 'translate(' + sx + 'px,' + sy + 'px) scale(' + z + ')';
+    };
+    v.addEventListener('touchstart', function (e) { if (e.touches.length === 1) moved = false; settle(); last = read(e); }, { passive: true });
+    v.addEventListener('touchmove', function (e) {
+      if (e.cancelable) e.preventDefault(); var now = read(e); if (!last || !now || now.n !== last.n) { settle(); last = now; return; }
+      if (now.n === 2) {
+        moved = true; var to = Math.min(5, Math.max(1, z * now.d / (last.d || 1))), k = to / z, cx = img.offsetLeft + img.offsetWidth / 2 - v.clientWidth / 2, cy = img.offsetTop + img.offsetHeight / 2 - v.clientHeight / 2;
+        x = now.x - cx - (last.x - cx - x) * k; y = now.y - cy - (last.y - cy - y) * k; z = to;
+      } else {
+        if (!moved && Math.hypot(now.x - last.x, now.y - last.y) < 6) return;
+        moved = true; settle(); x += now.x - last.x; y += now.y - last.y;
+      }
+      last = now; place();
+    }, { passive: false });
+    ['touchend', 'touchcancel'].forEach(function (n) { v.addEventListener(n, function (e) { settle(); last = read(e); if (n === 'touchend' && moved && e.cancelable) e.preventDefault(); }, { passive: false }); });
+    document.body.appendChild(v);
   }
   function openScan(files) {
     var gid = groupById(homeTab) && (!credits() || credits().share) ? homeTab : null;  /* scanned from a group's tab: the log is shared with that group */
