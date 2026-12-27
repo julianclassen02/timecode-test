@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 250;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 251;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -140,10 +140,12 @@
     }
     function run() { clock.textContent = L.fmtTC(L.todTC(Date.now(), tcOff / 60)); raf = requestAnimationFrame(run); }
     function close() {
-      open = false; cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', awake); if (lock) lock.release().catch(function () {});
-      box.remove(); root.classList.remove('bigon'); root.style.background = document.body.style.background = ''; if (meta) meta.content = was;
+      if (!open) return; open = false; document.removeEventListener('visibilitychange', awake); if (lock) lock.release().catch(function () {});
+      root.classList.remove('bigon'); fadeOut(box, 200, function () { cancelAnimationFrame(raf); box.remove(); }); root.style.background = document.body.style.background = ''; if (meta) meta.content = was;
     }
     document.addEventListener('visibilitychange', awake); root.classList.add('bigon'); paint(); document.body.appendChild(box); run(); awake();
+    /* only the digits and buttons: the background has to be there at once, iOS takes the colour behind the clock and battery from it */
+    if (clock.animate && !calm()) { clock.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: GLIDE }); fadeIn(box.querySelector('.bigb'), 350); }
   }
   function chooseTheme(t) { try { localStorage.setItem('ml:theme', t); } catch (e) {} applyTheme(t); }
   function syncTheme() {
@@ -355,6 +357,18 @@
   function dropLink() { try { localStorage.removeItem('ml:join'); } catch (e) {} }
   if (linkFromUrl()) authMode = 'up';
   if (joinMail) { authMode = 'up'; $('aEmail').value = joinMail; }
+  /* dir 0: the same form with more or fewer boxes, so what stays glides to its place and what is new fades in. dir 1 or -1: another page, forward or back. */
+  function authMove(dir, change) {
+    var box = function () { return $('authForm').hidden ? $('inbox') : $('authForm'); }, seen = function (b) { return Array.prototype.filter.call(b.children, function (c) { return !c.hidden && c.offsetParent; }); };
+    var a = box(), was = new Map(), logo = a.querySelector('.brand').getBoundingClientRect().top; seen(a).forEach(function (c) { was.set(c, c.getBoundingClientRect().top); });
+    change(); var b = box(); if (!b.animate || calm()) return;
+    seen(b).forEach(function (c) {
+      var isLogo = c.classList.contains('brand'), from = isLogo ? logo : a === b ? was.get(c) : null, o = { duration: dir ? 350 : 300, easing: GLIDE }, dy = from == null ? 0 : from - c.getBoundingClientRect().top;
+      if (dir && !isLogo) slideIn(c, dir * 24);
+      else if (from == null) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+      else if (Math.abs(dy) > .5) c.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], o);
+    });
+  }
   function renderAuth() {
     var up = authMode === 'up', ask = authMode === 'forgot', set = authMode === 'reset';
     $('emailRow').hidden = set; $('passRow').hidden = ask; $('aForgot').hidden = authMode !== 'in'; $('passLabel').textContent = set ? 'New password' : 'Password';
@@ -365,17 +379,17 @@
     $('aPass').autocomplete = up || set ? 'new-password' : 'current-password';
     var sw = $('authSwitch'); sw.textContent = '';
     if (set) return;
-    if (ask) { sw.appendChild(h('button', { type: 'button', text: 'Back to sign in', onclick: function () { authMode = 'in'; $('authErr').textContent = ''; renderAuth(); } })); return; }
+    if (ask) { sw.appendChild(h('button', { type: 'button', text: 'Back to sign in', onclick: function () { authMove(-1, function () { authMode = 'in'; $('authErr').textContent = ''; renderAuth(); }); } })); return; }
     sw.appendChild(document.createTextNode(up ? 'Have an account? ' : 'New user? '));
-    sw.appendChild(h('button', { type: 'button', text: up ? 'Sign in' : 'Create an account', onclick: function () { authMode = up ? 'in' : 'up'; $('authErr').textContent = ''; renderAuth(); } }));
+    sw.appendChild(h('button', { type: 'button', text: up ? 'Sign in' : 'Create an account', onclick: function () { authMove(0, function () { authMode = up ? 'in' : 'up'; $('authErr').textContent = ''; renderAuth(); }); } }));
   }
   function mailBack() { return location.origin + location.pathname; }
   function sendReset(email) { return sb.auth.resetPasswordForEmail(email, { redirectTo: mailBack() }); }
   /* After sign-up: the account works once the link in the email is clicked. The same page follows a forgotten password. */
   function showInbox(email, reset) {
     $('inboxFor').textContent = reset ? 'to choose a new password.' : 'to finish creating your account.';
-    $('authForm').hidden = true; $('inbox').hidden = false; $('inboxTo').textContent = email; $('inboxMsg').textContent = '';
-    $('inboxBack').onclick = function () { authMode = 'in'; renderAuth(); $('aPass').value = ''; };
+    authMove(1, function () { $('authForm').hidden = true; $('inbox').hidden = false; $('inboxTo').textContent = email; $('inboxMsg').textContent = ''; });
+    $('inboxBack').onclick = function () { authMove(-1, function () { authMode = 'in'; renderAuth(); }); $('aPass').value = ''; };
     var b = $('inboxAgain'); b.disabled = false;
     b.onclick = async function () {
       b.disabled = true;
@@ -475,12 +489,12 @@
     if (session && S.uid === session.user.id) S.email = session.user.email || S.email;
     if (linkMsg) { var said = linkMsg; linkMsg = ''; if (session || /^Confirmed/.test(said)) toast(session ? said.split('. Try')[0] : said); else setTimeout(function () { $('authErr').textContent = said; }, 0); }
     if (!session) {
-      S.uid = null; document.title = 'Timecode'; $('app').hidden = true; $('auth').hidden = false; renderAuth(); ready($(authMode === 'up' ? 'aFirst' : 'aEmail'));
+      var left = !$('app').hidden; S.uid = null; document.title = 'Timecode'; $('app').hidden = true; $('auth').hidden = false; renderAuth(); if (left) fadeIn($('auth'), 250); ready($(authMode === 'up' ? 'aFirst' : 'aEmail'));
       return;
     }
     if (S.uid === session.user.id) return;
     S.uid = session.user.id; S.email = session.user.email || ''; homeTab = 'mine'; grpQ = ''; grpLogs = {}; groups = readGroups(); invites = []; sentTo = {}; grpBack = null;
-    $('auth').hidden = true; $('app').hidden = false;
+    if (!$('auth').hidden) fadeIn($('app'), 250); $('auth').hidden = true; $('app').hidden = false;
     loadOutbox();
     var c = readCache();
     S.profile = c.profile || { id: S.uid, display_name: '', settings: {} };
@@ -758,7 +772,7 @@
   function planOf(id) { return PLANS.filter(function (p) { return p.id === id; })[0] || PLANS[0]; }
   /* What a plan does not include opens the plans page instead. Returns true if it did. */
   function noScans() { var c = credits(); return !!c && !c.scans; }
-  function noShare() { var c = credits(); if (!c || c.share) return false; openPlans('Share logs with Pro'); return true; }
+  function noShare() { var c = credits(); if (!c || c.share) return false; openPlans('Share logs with Pro', null, 'pro'); return true; }
   function noScan() {
     var c = credits(); if (!c) return false;
     if (!c.scans) { openPlans('Scan paper logs with Pro', null, 'pro'); return true; }
@@ -781,7 +795,7 @@
         h('div', { class: 'pnum' }, h('b', { text: p.n }), p.id === 'team' ? ' sessions' : ' sessions a month'),
         (function () { var ul = h('ul'); p.has.forEach(function (t) { ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); return ul; })(), foot));
     });
-    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: 'Billed yearly. Limits reset every month.' })], null, 'plansm');
+    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''));
     if (to) { var box = grid.parentNode, el = grid.children[PLANS.indexOf(planOf(to))]; box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; }
   }
   function dayText(d) { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); }
@@ -821,7 +835,7 @@
         line('Renews every year at \u00a3' + p.price + ' until you cancel. We email you about 30 days and 7 days before.'),
         down ? null : line(up ? 'You can reverse this within 14 days by emailing support@timecodelog.com.' : 'Cancel within 14 days of paying for a full refund.')),
       h('label', { class: 'buyok', for: 'buyOk' }, ok, h('span', null, 'I agree to the ', h('a', { href: 'terms.html', target: '_blank', rel: 'noopener', text: 'Terms of Service' }), ' and want my plan to start ' + (down ? 'on that date.' : 'straight away.')))),
-      [go], function () { openPlans(title, null, only); }, 'buym');
+      [go], function () { openPlans(title, null, only); }, 'buym' + (only ? ' solo' : ''));
     if (only) { var mb = $('modal').querySelector('.mb'); if (mb.scrollHeight > mb.clientHeight) $('modal').classList.add('tight'); }
   }
   function openManage(title, back) {
@@ -1117,7 +1131,7 @@
   /* The photo on the whole screen; a tap anywhere closes it. */
   function previewPage(src, name) {
     if (document.activeElement) document.activeElement.blur();
-    var img = h('img', { src: src, alt: name, draggable: 'false' }), v = h('button', { type: 'button', class: 'pgview', 'aria-label': 'Close preview', onclick: function () { if (!moved) v.remove(); } }, img);
+    var img = h('img', { src: src, alt: name, draggable: 'false' }), v = h('button', { type: 'button', class: 'pgview', 'aria-label': 'Close preview', onclick: function () { if (!moved) fadeOut(v, 150, function () { v.remove(); }); } }, img);
     /* two fingers zoom up to 5 times around the point between them, one finger moves the photo, a tap closes */
     var z = 1, x = 0, y = 0, sx = 0, sy = 0, last = null, moved = false;  /* x, y: where the fingers want it, sx, sy: where it is shown */
     var settle = function () { x = sx; y = sy; };
@@ -1145,7 +1159,7 @@
       last = now; place();
     }, { passive: false });
     ['touchend', 'touchcancel'].forEach(function (n) { v.addEventListener(n, function (e) { settle(); last = read(e); if (n === 'touchend' && moved && e.cancelable) e.preventDefault(); }, { passive: false }); });
-    document.body.appendChild(v);
+    document.body.appendChild(v); fadeIn(v, 200);
   }
   function openScan(files) {
     var gid = groupById(homeTab) && (!credits() || credits().share) ? homeTab : null;  /* scanned from a group's tab: the log is shared with that group */
@@ -2989,7 +3003,12 @@
   /* One window at a time. A pop-up opened from Settings (openPage) takes its place at the same size, with Back to return; anything else that follows
      an open pop-up glides from the old size to the new one. */
   function calm() { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
-  function slideIn(el, dx) { if (el.animate && !calm()) el.animate([{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 250, easing: 'cubic-bezier(.2,.7,.3,1)' }); }
+  var GLIDE = 'cubic-bezier(.32,.72,0,1)';  /* quick start, long soft stop, like iPhone Settings */
+  function slideIn(el, dx) { if (el.animate && !calm()) el.animate([{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: GLIDE }); }
+  /* The contents of a window move, its lines and edges stay. */
+  function slideAll(box, dx) { Array.prototype.forEach.call(box.children, function (c) { if (c.classList.contains('mh')) slideIn(c.firstChild, dx); else if (c.classList.contains('mf')) Array.prototype.forEach.call(c.children, function (b) { slideIn(b, dx); }); else slideIn(c, dx); }); }
+  function fadeIn(el, ms) { if (el.animate && !calm()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-out' }); }
+  function fadeOut(el, ms, then) { el.style.pointerEvents = 'none'; if (!el.animate || calm()) { then(); return; } el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' }); setTimeout(then, ms); }
   function pageSize() {  /* the size of the Settings window underneath */
     var m = $('modal'), d = $('settings'); if (!m.classList.contains('page') || $('settingsScrim').hidden) return;
     m.style.width = d.offsetWidth + 'px'; m.style.height = d.offsetHeight + 'px';
@@ -2998,18 +3017,18 @@
   function openPage(title, body, footer, back, cls) {
     var m = $('modal'), inSet = !$('settingsScrim').hidden, was = !$('modalScrim').hidden && m.classList.contains('page'), w = m.style.width, ht = m.style.height, depth = back ? (back.depth || 2) : 1;
     var mf = (back || inSet ? [h('button', { class: 'btn backb', type: 'button', text: 'Back', onclick: function () { pageDepth = 99; if (back) back(); else toSettings(); } })] : []).concat(footer || []);
-    openModal(title, body, mf, true); m.classList.add('page'); if (cls) m.classList.add(cls);
+    openModal(title, body, mf, true); m.classList.add('page'); if (cls) cls.split(' ').forEach(function (c) { m.classList.add(c); });
     m.style.width = 'min(600px,calc(100% - 32px))'; if (inSet) pageSize(); else if (was && ht) { m.style.width = w; m.style.height = ht; } else { m.style.height = m.offsetHeight + 'px'; var inner = m.querySelector('.mb'); if (inner) m.style.height = m.offsetHeight + Math.max(0, inner.scrollHeight - inner.clientHeight) + 1 + 'px'; }
-    if (inSet || was) Array.prototype.forEach.call(m.children, function (c) { slideIn(c.classList.contains('mh') ? c.firstChild : c, pageDepth > depth ? -10 : 10); });
+    if (inSet || was) slideAll(m, pageDepth > depth ? -24 : 24);
     pageDepth = depth;
   }
   function toSettings() {
     setTimeout(keyFit, 0);
     $('modalScrim').hidden = true; $('modalScrim').classList.add('cut'); $('settingsScrim').classList.remove('under', 'paged'); pageDepth = 0;
-    Array.prototype.forEach.call($('settings').children, function (c) { slideIn(c.classList.contains('mh') ? c.firstChild : c, -10); });
+    slideAll($('settings'), -24);
   }
   function openModal(title, body, footer, page) {
-    var m = $('modal'), sc = $('modalScrim'), open = !sc.hidden, from = open && !page && [m.offsetWidth, m.offsetHeight, m.firstChild ? m.firstChild.textContent : ''], under = !$('settingsScrim').hidden;
+    var m = $('modal'), sc = $('modalScrim'), open = !sc.hidden, from = open && (!page || !m.classList.contains('page') && $('settingsScrim').hidden) && [m.offsetWidth, m.offsetHeight, m.firstChild ? m.firstChild.textContent : ''], under = !$('settingsScrim').hidden;
     sc.classList.toggle('over', under); sc.classList.toggle('cut', under); if (under) { $('settingsScrim').classList.add('under');
       /* under a page the Settings window itself stays drawn, only its contents go: an iPhone paints the window later than the contents sliding in, which let the screen behind show through */
       $('settingsScrim').classList.toggle('paged', !!page); } m.style.height = '';
@@ -3344,7 +3363,7 @@
     if (document.documentElement.classList.contains('testsite')) document.body.dataset.test = 'Test: version ' + (APP_VERSION / 10).toFixed(1);
     $('tcSync').appendChild(syncIcon()); $('tcSync').addEventListener('click', openSync);
     $('authForm').addEventListener('submit', submitAuth);
-    $('aForgot').addEventListener('click', function () { authMode = 'forgot'; $('authErr').textContent = ''; renderAuth(); ready($('aEmail')); });
+    $('aForgot').addEventListener('click', function () { authMove(1, function () { authMode = 'forgot'; $('authErr').textContent = ''; renderAuth(); }); ready($('aEmail')); });
     /* press and hold the eye to see the password; letting go hides it again */
     (function () {
       var eye = $('pwEye'), p = $('aPass');
