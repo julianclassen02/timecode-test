@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 245;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 246;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -613,7 +613,7 @@
   async function fetchUsage() {
     try {
       var r = await sb.functions.invoke('admin-stats', { body: {} });
-      if (r && !r.error && r.data && r.data.ok) { var was = (readUsageCache() || {}).admin; try { localStorage.setItem(usageKey(), JSON.stringify(r.data)); } catch (e) {} if (was !== r.data.admin) { if (!match()) renderHome(); document.title = tabTitle(); } return r.data; }
+      if (r && !r.error && r.data && r.data.ok) { var was = (readUsageCache() || {}).admin; try { localStorage.setItem(usageKey(), JSON.stringify(r.data)); } catch (e) {} document.querySelectorAll('.scanb').forEach(function (b) { b.classList.toggle('locked', noScans()); }); if (was !== r.data.admin) { if (!match()) renderHome(); document.title = tabTitle(); } return r.data; }
     } catch (e) { /* offline */ }
     return null;
   }
@@ -754,23 +754,25 @@
   function credits() { return (readUsageCache() || {}).credits || null; }
   function planOf(id) { return PLANS.filter(function (p) { return p.id === id; })[0] || PLANS[0]; }
   /* What a plan does not include opens the plans page instead. Returns true if it did. */
+  function noScans() { var c = credits(); return !!c && !c.scans; }
   function noShare() { var c = credits(); if (!c || c.share) return false; openPlans('Share logs with Pro'); return true; }
   function noScan() {
     var c = credits(); if (!c) return false;
-    if (!c.scans) { openPlans('Scan paper logs with Pro'); return true; }
+    if (!c.scans) { openPlans('Scan paper logs with Pro', null, 'pro'); return true; }
     if (!c.scans_left) { toast('No scans left this month. Resets ' + resetIn(c.resets) + '.'); return true; }
     if (!c.left) { openPlans('No sessions left this month'); return true; }
     return false;
   }
   function planTick() { var e = h('span', { class: 'ptick', 'aria-hidden': 'true' }); e.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>'; return e; }
-  function openPlans(title, to) {  /* to: the plan to start at */
+  function openPlans(title, to, only) {  /* to: the plan to start at, only: show just this plan */
     var c = credits() || {}, mine = planOf(c.plan), grid = h('div', { class: 'plans' });
     PLANS.forEach(function (p) {
+      if (only && p.id !== only) return;
       var on = p === mine, foot = h('span');
-      if (on) foot = c.own ? h('button', { class: 'btn', text: 'Manage plan', onclick: function () { openManage(title, function () { openPlans(title); }); } }) : h('span', { class: 'pcur', text: 'Current plan' });
+      if (on) foot = c.own ? h('button', { class: 'btn', text: 'Manage plan', onclick: function () { openManage(title, function () { openPlans(title, null, only); }); } }) : h('span', { class: 'pcur', text: 'Current plan' });
       else if (p.id === 'team') foot = h('a', { class: 'btn', href: 'mailto:support@timecodelog.com?subject=' + encodeURIComponent('Timecode Team plan'), text: 'Contact us' });
       else if (mine.id === 'team') foot = h('span');
-      else if (p.price) foot = c.next_plan === p.id ? h('span', { class: 'pcur', text: 'From ' + dayText(c.ends) }) : h('button', { class: 'btn' + (p.id === 'pro' ? ' primary' : ''), text: 'Choose ' + p.name, onclick: function () { confirmPlan(p, title); } });
+      else if (p.price) foot = c.next_plan === p.id ? h('span', { class: 'pcur', text: 'From ' + dayText(c.ends) }) : h('button', { class: 'btn' + (p.id === 'pro' ? ' primary' : ''), text: 'Choose ' + p.name, onclick: function () { confirmPlan(p, title, only); } });
       grid.appendChild(h('section', { class: 'plan' + (on ? ' on' : ''), 'aria-label': p.name },
         h('h3', { text: p.name }), h('div', { class: 'pprice' }, p.from ? h('span', { text: 'from' }) : null, h('b', { text: '\u00a3' + p.price }), p.price ? h('span', { text: 'a year' }) : null),
         h('div', { class: 'pnum' }, h('b', { text: p.n }), p.id === 'team' ? ' sessions' : ' sessions a month'),
@@ -801,7 +803,7 @@
   function busyBtn(cls, text, busy, act) {
     var b = h('button', { class: 'btn ' + cls, text: text, onclick: async function () { b.disabled = true; b.textContent = busy; var bad = await act(), reset = function () { b.disabled = false; b.textContent = text; }; if (bad) { reset(); toast(bad); } else if (away && !away.btn) { away.btn = b; away.reset = reset; setTimeout(reset, 3000); } } }); return b;
   }
-  function confirmPlan(p, title) {
+  function confirmPlan(p, title, only) {
     var c = credits() || {}, up = c.own && p.price * 100 > c.price, down = c.own && !up, ok = h('input', { type: 'checkbox', id: 'buyOk' });
     var go = busyBtn('primary', c.own ? 'Continue' : 'Continue to payment', 'Opening\u2026', async function () {
       var r = await planCall({ action: 'checkout', plan: p.id, consent: true }); if (toStripe(r)) return '';
@@ -816,7 +818,8 @@
         line('Renews every year at \u00a3' + p.price + ' until you cancel. We email you about 30 days and 7 days before.'),
         down ? null : line(up ? 'You can reverse this within 14 days by emailing support@timecodelog.com.' : 'Cancel within 14 days of paying for a full refund.')),
       h('label', { class: 'buyok', for: 'buyOk' }, ok, h('span', null, 'I agree to the ', h('a', { href: 'terms.html', target: '_blank', rel: 'noopener', text: 'Terms of Service' }), ' and want my plan to start ' + (down ? 'on that date.' : 'straight away.')))),
-      [go], function () { openPlans(title); }, 'buym');
+      [go], function () { openPlans(title, null, only); }, 'buym');
+    if (only) { var mb = $('modal').querySelector('.mb'); if (mb.scrollHeight > mb.clientHeight) $('modal').classList.add('tight'); }
   }
   function openManage(title, back) {
     var c = credits() || {}; if (!c.own) { openPlans(title); return; }
@@ -2713,7 +2716,7 @@
     if (PHONE && S.matches.length) wrap.appendChild(h('div', { class: 'lapnote', text: 'Log matches on a laptop or iPad' }));
     var all = S.matches.slice().sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
     /* the count sits right above the column of view icons */
-    wrap.appendChild(h('div', { class: 'phead' }, h('div', { class: 'phin' }, h('span', { class: 'ptitle' }, h('span', { text: 'Past matches' }), SCAN && homeTab !== '@me' ? h('button', { class: 'btn sm scanb', type: 'button', onclick: startScan }, scanIcon(), 'Scan log') : null), homeTab !== 'mine' ? h('span', { class: 'pcount', text: String((grpLogs[homeTab] || []).length) }) : all.length ? h('span', { class: 'pcount', text: String(all.length) }) : h('span')), h('span')));
+    wrap.appendChild(h('div', { class: 'phead' }, h('div', { class: 'phin' }, h('span', { class: 'ptitle' }, h('span', { text: 'Past matches' }), SCAN && homeTab !== '@me' ? h('button', { class: 'btn sm scanb' + (noScans() ? ' locked' : ''), type: 'button', onclick: startScan }, scanIcon(), 'Scan log') : null), homeTab !== 'mine' ? h('span', { class: 'pcount', text: String((grpLogs[homeTab] || []).length) }) : all.length ? h('span', { class: 'pcount', text: String(all.length) }) : h('span')), h('span')));
 
     if (groups.length || sharedLogs().length) wrap.appendChild(groupTabs());
     var mine = homeTab === 'mine', draw = mine ? drawMine : drawGroupLogs, gq = null;
@@ -2965,7 +2968,7 @@
     var m = $('modal'), inSet = !$('settingsScrim').hidden, was = !$('modalScrim').hidden && m.classList.contains('page'), w = m.style.width, ht = m.style.height, depth = back ? (back.depth || 2) : 1;
     var mf = (back || inSet ? [h('button', { class: 'btn backb', type: 'button', text: 'Back', onclick: function () { pageDepth = 99; if (back) back(); else toSettings(); } })] : []).concat(footer || []);
     openModal(title, body, mf, true); m.classList.add('page'); if (cls) m.classList.add(cls);
-    m.style.width = 'min(600px,calc(100% - 32px))'; if (inSet) pageSize(); else if (was && ht) { m.style.width = w; m.style.height = ht; } else m.style.height = m.offsetHeight + 'px';
+    m.style.width = 'min(600px,calc(100% - 32px))'; if (inSet) pageSize(); else if (was && ht) { m.style.width = w; m.style.height = ht; } else { m.style.height = m.offsetHeight + 'px'; var inner = m.querySelector('.mb'); if (inner) m.style.height = m.offsetHeight + Math.max(0, inner.scrollHeight - inner.clientHeight) + 1 + 'px'; }
     if (inSet || was) Array.prototype.forEach.call(m.children, function (c) { slideIn(c.classList.contains('mh') ? c.firstChild : c, pageDepth > depth ? -10 : 10); });
     pageDepth = depth;
   }
