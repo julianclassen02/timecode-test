@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 268;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 269;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3061,6 +3061,13 @@
     { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>New match</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting XIs and subs are imported in a few seconds.',
       pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>Brentford</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>Newcastle</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
+    { t: 'Monthly limits', d: function () {
+        var c = credits(), a = readUsageCache() || {}, n = c ? c.limit : a.admin ? 0 : a.limit, some = n ? '<b>' + Number(n) + ' sessions</b> a month' : 'a number of <b>sessions</b> each month';
+        if (c && c.unlimited) return 'Your plan has <b>unlimited sessions</b>. One session is one match.';
+        return c ? 'Your plan includes ' + some + '. Starting a new match uses one. See what is left in <b>Settings</b>. Resets on the 1st of each month.' : 'You get ' + some + '. A session only counts once a <b>lineup upload</b> is completed. See what is left in <b>Settings</b>. Resets on the 1st of each month.';
+      }, pic: function () {
+        return '<div class="tuc tusl">' + (credits() ? [['New match', 1], ['More screenshots for the same match', 0], ['Match exited before kick-off', 0]] : [['Lineup upload completed', 1], ['More screenshots for the same match', 0], ['Match without a lineup upload', 0]]).map(function (r) { return '<div' + (r[1] ? ' class="on"' : '') + '><span>' + r[0] + '</span><b>' + (r[1] ? '1 session' : 'Free') + '</b></div>'; }).join('') + '</div>';
+      } },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry. If the timecode differs from EVS, click it to sync.',
       pic: '<div class="tuc"><div class="tucomp"><span class="tutc">20:14:07</span><span class="tumin">23\'</span><span class="tuin">Schade</span><span class="tuin">Chance</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
            '<div class="turow"><span class="tutc f">20:11:52</span><span class="tumin f">21\'</span><span><span class="tud sm" style="background:#e30613"></span>Igor Thiago</span><span>Shot saved</span><span class="tuclipn">111</span></div>' +
@@ -3093,11 +3100,11 @@
     var box = $('tut'), p = TUT[tutI], last = tutI === TUT.length - 1;
     box.textContent = '';
     box.appendChild(h('div', { class: 'mh tuh' }, h('h2', { text: 'How to use Timecode' }), h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: closeTutorial })));
-    var pic = h('div', { class: 'tupic' }); pic.innerHTML = p.pic; var me = pic.querySelector('.tume'); if (me) me.textContent = 'All'; box.appendChild(pic);
+    var pic = h('div', { class: 'tupic' }); pic.innerHTML = typeof p.pic === 'function' ? p.pic() : p.pic; var me = pic.querySelector('.tume'); if (me) me.textContent = 'All'; box.appendChild(pic);
     var body = h('div', { class: 'tubody' });
     body.appendChild(h('div', { class: 'tustep', text: (tutI + 1) + ' of ' + TUT.length }));
     body.appendChild(h('h2', { class: 'tut', text: p.t }));
-    var d = h('p', { class: 'tutd' }); d.innerHTML = p.d; body.appendChild(d);
+    var d = h('p', { class: 'tutd' }); d.innerHTML = typeof p.d === 'function' ? p.d() : p.d; body.appendChild(d);
     box.appendChild(body);
     var dots = h('div', { class: 'tudots' });
     TUT.forEach(function (_, i) { dots.appendChild(h('button', { class: 'tudot' + (i === tutI ? ' on' : ''), 'aria-label': 'Page ' + (i + 1), onclick: function () { tutI = i; renderTut(); } })); });
