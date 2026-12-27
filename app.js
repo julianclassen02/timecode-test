@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 273;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 274;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -97,7 +97,8 @@
     var s = (S.profile && S.profile.settings) || {};
     return {
       theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : '',
-      hk: (s.hk && typeof s.hk === 'object') ? s.hk : {},
+      sport: s.sport === 'rugby' ? 'rugby' : 'football',  /* for new matches; each match keeps its own */
+      hk: (s.hk && typeof s.hk === 'object') ? s.hk : {}, hkR: (s.hkR && typeof s.hkR === 'object') ? s.hkR : {},  /* R: the same for rugby */
       hotkeys: !!s.hotkeys,
       useHk: s.useHk !== false,
       keys: Array.isArray(s.keys) ? s.keys : clone(DEFAULT_SETTINGS.keys),
@@ -106,10 +107,17 @@
       gnotes: typeof s.gnotes === 'string' ? s.gnotes : '',  /* general notes from the home screen */
       share: typeof s.share === 'string' ? s.share : '',  /* group last picked in New match */
       def: s.def && typeof s.def === 'object' ? s.def : {},  /* match defaults: {comp, et, pens, share, notes}; share is 'none', group ids, or empty for "as last time" */
+      defR: s.defR && typeof s.defR === 'object' ? s.defR : {},
       tabs: Array.isArray(s.tabs) ? s.tabs : [],  /* order of the Past matches tabs */
       tut: !!s.tut  /* has seen the tutorial */
     };
   }
+  /* The sport of a match, or without one the sport chosen in Settings. */
+  function sportOf(m) { return m ? (m.sport || (m.score && m.score.r ? 'rugby' : 'football')) : settings().sport; }
+  function isRugby(m) { return sportOf(m) === 'rugby'; }
+  function ownKey(k, sport) { return sport === 'rugby' ? k + 'R' : k; }  /* hotkey names and match defaults are kept per sport */
+  function own(k, sport) { return settings()[ownKey(k, sport || sportOf(match()))]; }
+  function setOwn(k, v, sport) { var o = {}; o[ownKey(k, sport || sportOf(match()))] = v; setSettings(o); }
   /* No saved choice = follow the device (light or dark). Choosing in Settings pins it. */
   function sysTheme() { return 'light'; }  /* the default until someone picks dark */
   function effTheme() { var t = S.profile && S.profile.settings && S.profile.settings.theme; return t === 'light' || t === 'dark' ? t : sysTheme(); }
@@ -169,7 +177,7 @@
   }
   function saveMatch(m) {
     m.updated_at = new Date().toISOString();
-    queue('matches', 'up', m.id, { id: m.id, user_id: S.uid, home: m.home, away: m.away, competition: m.competition || '', has_et: !!m.has_et, has_pens: !!m.has_pens, tc_offset_min: m.tc_offset_min || 0, ended_at: m.ended_at || null, score: m.score || { h: 0, a: 0 }, lineups: m.lineups, periods: m.periods, notes: m.notes || '', group_ids: m.group_ids || [], share_notes: !!m.share_notes, created_at: m.created_at, updated_at: m.updated_at });
+    queue('matches', 'up', m.id, { id: m.id, user_id: S.uid, home: m.home, away: m.away, competition: m.competition || '', sport: sportOf(m), has_et: !!m.has_et, has_pens: !!m.has_pens, tc_offset_min: m.tc_offset_min || 0, ended_at: m.ended_at || null, score: m.score || { h: 0, a: 0 }, lineups: m.lineups, periods: m.periods, notes: m.notes || '', group_ids: m.group_ids || [], share_notes: !!m.share_notes, created_at: m.created_at, updated_at: m.updated_at });
     writeCache();
   }
 
@@ -708,6 +716,16 @@
     ['Champions League', 0, 0], ['Europa League', 0, 0], ['Conference League', 0, 0],
     ['World Cup', 0, 0], ['Euros', 0, 0], ['Friendly', 0, 0], ['Other', 0, 0]
   ];
+  /* Rugby union as shown in the UK (ITV, BBC, TNT Sports, Premier Sports, Sky Sports, S4C), 2026-27. Extra time is ticked by hand for a knockout match. */
+  var RUGBY_COMPETITIONS = [
+    ['Six Nations', 0, 0], ["Women's Six Nations", 0, 0], ['Under-20 Six Nations', 0, 0], ['Nations Championship', 0, 0],
+    ['Gallagher PREM', 0, 0], ['PREM Rugby Cup', 0, 0], ["Premiership Women's Rugby", 0, 0], ['Champ Rugby', 0, 0],
+    ['Champions Cup', 0, 0], ['Challenge Cup', 0, 0], ['United Rugby Championship', 0, 0], ['Top 14', 0, 0],
+    ['Rugby World Cup', 0, 0], ["Women's Rugby World Cup", 0, 0], ['WXV', 0, 0], ['British & Irish Lions', 0, 0],
+    ['The Rugby Championship', 0, 0], ['Super Rugby Pacific', 0, 0], ['Summer internationals', 0, 0], ['Autumn internationals', 0, 0],
+    ['Varsity Match', 0, 0], ['BUCS Super Rugby', 0, 0], ['Barbarians', 0, 0], ['Friendly', 0, 0], ['Other', 0, 0]
+  ];
+  function compsOf(sport) { return sport === 'rugby' ? RUGBY_COMPETITIONS : COMPETITIONS; }
   /* ================= team colours ================= */
   /* One number per team (0 to 1) along a track: black, then every hue, then white. Stored as lineups[i].ct. */
   var HUE_MAX = 350, CT_LO = 0.1, CT_HI = 0.9, CT_L = 62, CT_S = 58;
@@ -760,9 +778,9 @@
     paint(); return box;
   }
 
-  function compNames() {
-    var out = COMPETITIONS.map(function (c) { return c[0]; });
-    S.matches.forEach(function (x) { if (x.competition && out.indexOf(x.competition) < 0) out.push(x.competition); });
+  function compNames(sport) {
+    var out = compsOf(sport).map(function (c) { return c[0]; });
+    S.matches.forEach(function (x) { if (x.competition && sportOf(x) === sport && out.indexOf(x.competition) < 0) out.push(x.competition); });
     return out;
   }
   /* Competition is a text box; typing the first letters of any word suggests known names (yours included). */
@@ -773,13 +791,13 @@
     et.checked = !!m.has_et; pens.checked = !!m.has_pens;
     function read() { m.competition = inp.value.trim(); m.has_et = et.checked; m.has_pens = pens.checked; }
     function defaults(name) {
-      var c = COMPETITIONS.filter(function (x) { return x[0].toLowerCase() === name.toLowerCase(); })[0];
+      var c = compsOf(m.sport).filter(function (x) { return x[0].toLowerCase() === name.toLowerCase(); })[0];
       if (c) { et.checked = !!c[1]; pens.checked = !!c[2]; }
     }
     function items(q) {
       q = q.trim().toLowerCase(); if (!q) return [];
       var starts = [], words = [];
-      compNames().forEach(function (n) {
+      compNames(m.sport || 'football').forEach(function (n) {
         var l = n.toLowerCase();
         if (l === q) return;
         if (l.indexOf(q) === 0) starts.push(n);
@@ -806,11 +824,11 @@
     return h('div', { style: 'display:grid;gap:10px' }, h('div', { class: 'cfield' }, inp, menuEl),
       h('div', { class: 'checks cbar' },
         h('label', { for: 'cEt' }, et, 'Extra time'),
-        h('label', { for: 'cPens' }, pens, 'Penalties')),
+        h('label', { for: 'cPens' }, pens, m.sport === 'rugby' ? 'Kicking comp' : 'Penalties')),
       extra || null);
   }
   function newMatch(d) {
-    var m = { id: d.id || uuid(), user_id: S.uid, home: d.home || 'Home', away: d.away || 'Away', competition: d.competition || '', has_et: !!d.has_et, has_pens: !!d.has_pens,
+    var m = { id: d.id || uuid(), user_id: S.uid, home: d.home || 'Home', away: d.away || 'Away', competition: d.competition || '', sport: d.sport || settings().sport, has_et: !!d.has_et, has_pens: !!d.has_pens,
       lineups: [0, 1].map(function (i) { var l = d.lineups && d.lineups[i]; return { players: l ? l.players : [], formation: l ? l.formation : '', ct: (d.ct || DEF_CT)[i] }; }), periods: {}, group_ids: d.group_ids || [], share_notes: !!d.share_notes, created_at: new Date().toISOString() };
     S.matches.unshift(m); saveMatch(m); switchMatch(m.id);
     return m;
@@ -1055,7 +1073,7 @@
   function openNewMatch() {
     if (sessLeft() === 0) { noSessions(); fetchUsage(); return; }
     if (credits()) otherLive().then(function (o) { if (o) openGuard(openNewMatch); });
-    var df = settings().def, d = { id: uuid(), competition: df.comp || '', has_et: !!df.et, has_pens: !!df.pens, ct: DEF_CT.slice(), shots: [], read: { status: 'idle' } };
+    var sp = settings().sport, df = own('def', sp), d = { id: uuid(), sport: sp, competition: df.comp || '', has_et: !!df.et, has_pens: !!df.pens, ct: DEF_CT.slice(), shots: [], read: { status: 'idle' } };
     var hm = h('input', { id: 'nmHome', placeholder: 'Home team', autocomplete: 'off' });
     var aw = h('input', { id: 'nmAway', placeholder: 'Away team', autocomplete: 'off' });
     function go() {
@@ -1116,9 +1134,9 @@
       d.read = { status: 'reading', token: token, promise: new Promise(function (r) { resolve = r; }) };
       d.read.resolve = resolve;
       readT = setTimeout(function () {
-        fetchLineups(shots, d.id).then(function (out) {
+        fetchLineups(shots, d.id, sp).then(function (out) {
           if (d.read.token !== token) return;
-          var lu = lineupsFromParsed(out);
+          var lu = lineupsFromParsed(out, sp);
           d.read = lu ? { status: 'done', token: token, lineups: lu } : { status: 'fail', token: token, msg: 'No players found' };
         }).catch(function (e) {
           if (d.read.token !== token) return;
@@ -1142,8 +1160,8 @@
     var comp = compFields(d, null, null);
     comp.className = 'nmcomp'; comp.removeAttribute('style');
     var links = h('span', { class: 'dzlink' },
-      h('a', { href: 'https://www.bbc.co.uk/sport/football/scores-fixtures', target: '_blank', rel: 'noopener noreferrer', text: 'BBC Sport fixtures' }), ' \u00b7 ',
-      h('a', { href: '#', text: 'Screenshot example', onclick: function (e) { e.preventDefault(); $('modalScrim').classList.add('ex'); $('exScrim').hidden = false; $('exClose').focus(); } }));
+      h('a', { href: 'https://www.bbc.co.uk/sport/' + (sp === 'rugby' ? 'rugby-union' : 'football') + '/scores-fixtures', target: '_blank', rel: 'noopener noreferrer', text: 'BBC Sport fixtures' }), sp === 'rugby' ? null : ' \u00b7 ',
+      sp === 'rugby' ? null : h('a', { href: '#', text: 'Screenshot example', onclick: function (e) { e.preventDefault(); $('modalScrim').classList.add('ex'); $('exScrim').hidden = false; $('exClose').focus(); } }));
     var body = h('div', { class: 'nmx' },
       h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: 'Teams' }),
         h('div', { class: 'nmteams' }, teamBox(d, hm, 0, 'Home team colour'), h('span', { class: 'nmv', text: 'vs' }), teamBox(d, aw, 1, 'Away team colour'))),
@@ -1166,7 +1184,7 @@
         h('div', { class: 'nmcomp nmshare' }, h('div', { class: 'checks' }, h('label', { for: 'nmShare' }, on, 'Share logs'), h('label', { for: 'nmNotes' }, nt, 'Add notes')), gp)), body.lastChild);
     }
     var x = h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: closeModal });
-    openModal('New match', body, [links, h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Enter', onclick: go })]);
+    openModal(sp === 'rugby' ? 'New rugby match' : 'New match', body, [links, h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Enter', onclick: go })]);
     var mh = $('modal').querySelector('.mh'); var oldClose = mh.querySelector('button'); if (oldClose) oldClose.replaceWith(x);
     $('modal').style.width = 'min(600px,calc(100% - 32px))'; $('modal').style.overflow = 'visible'; $('modal').classList.add('nmmodal');
     /* the whole window takes dropped screenshots (set after openModal, which clears old handlers) */
@@ -1252,7 +1270,7 @@
   }
   function openScan(files) {
     var gid = groupById(homeTab) && (!credits() || credits().share) ? homeTab : null;  /* scanned from a group's tab: the log is shared with that group */
-    var d = { id: uuid(), competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice() }, pages = [], busy = false;
+    var d = { id: uuid(), sport: settings().sport, competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice() }, pages = [], busy = false;
     var hm = h('input', { id: 'nmHome', placeholder: 'Home team', autocomplete: 'off' }), aw = h('input', { id: 'nmAway', placeholder: 'Away team', autocomplete: 'off' });
     var now = new Date(), day = h('input', { type: 'date', id: 'scDate', 'aria-label': 'Date', value: now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2) });
     var strip = h('div', { class: 'pgs' }), go = h('button', { class: 'btn primary', text: 'Scan', onclick: scan });
@@ -1283,7 +1301,7 @@
       var lab = h('span', { text: 'Reading log\u2026' }), wait = h('div', { class: 'scwait' }, h('span', { class: 'spin' }), lab);
       kids.forEach(function (k) { k.hidden = true; }); form.appendChild(wait);
       function count() { if (pages.length > 1) lab.textContent = 'Reading log\u2026 ' + n + ' of ' + pages.length + ' pages'; } count();
-      var base = { home: hm.value.trim(), away: aw.value.trim(), date: day.value }, bad = null;
+      var base = { home: hm.value.trim(), away: aw.value.trim(), date: day.value, sport: d.sport }, bad = null;
       await Promise.all(pages.map(function (p, i) { return readPage(p, i, base).then(function () { n++; count(); }, function (e) { bad = e; }); }));
       if (!form.contains(wait)) return;  /* closed while it was reading */
       wait.remove(); kids.forEach(function (k) { k.hidden = false; }); busy = false;
@@ -1292,7 +1310,7 @@
       if (!rows.length) { toast('No log entries found'); pages.forEach(function (p) { p.res = null; }); return; }
       var nm = function (k) { return (pages.filter(function (p) { return p.res[k]; })[0] || { res: {} }).res[k] || ''; };
       var at = new Date((day.value || '2000-01-01') + 'T12:00:00'); if (!day.value || isNaN(at)) at = new Date();
-      var m = { id: d.id, user_id: S.uid, home: base.home || nm('home') || 'Home', away: base.away || nm('away') || 'Away', competition: d.competition, has_et: d.has_et, has_pens: d.has_pens,
+      var m = { id: d.id, user_id: S.uid, home: base.home || nm('home') || 'Home', away: base.away || nm('away') || 'Away', competition: d.competition, sport: d.sport, has_et: d.has_et, has_pens: d.has_pens,
         lineups: [0, 1].map(function (i) { return { players: [], formation: '', ct: d.ct[i] }; }), periods: {}, group_ids: gid ? [gid] : [], share_notes: false, created_at: at.toISOString() };
       rows.forEach(function (r) { if (!r.k) placeName(r, m); });
       openCheck(m, rows, pages.map(function (p) { return { src: p.src, w: p.w, h: p.h, x: p.res.cols || {} }; }), true);
@@ -1340,18 +1358,18 @@
       if (Object.keys(r.un).length) { var c = check[r.id] = {}; if (r.un.t) c.t = r.t; if (r.un.c) c.c = r.c; if (r.un.n) c.n = 1; if (r.un.d) c.d = 1; }
       if (mk) {
         per = mk[0]; on = !mk[1]; if (on) ps[per] = { ko: tc }; else { ps[per] = ps[per] || { ko: null }; ps[per].ended = true; }
-        var st = on && tc != null ? L.minuteInfo(per, tc, tc) : { label: '-', value: null }, names = { KO: 'Kick off', HT: 'Half time', '2H': '2nd half', FT: 'Full time', ET: 'Extra time', ETHT: 'ET half time', ET2: 'ET 2nd half', AET: 'End of extra time', P: 'Penalties' };
+        var st = on && tc != null ? L.minuteInfo(per, tc, tc, sportOf(m)) : { label: '-', value: null }, names = { KO: 'Kick off', HT: 'Half time', '2H': '2nd half', FT: 'Full time', ET: 'Extra time', ETHT: 'ET half time', ET2: 'ET 2nd half', AET: 'End of extra time', P: isRugby(m) ? 'Kicking comp' : 'Penalties' };
         return Object.assign(ev, { period: per, min_label: on ? (per === 'p' ? L.BREAK.p : st.label) : L.BREAK[per], min_val: on && per !== 'p' ? st.value : null, who: '', kind: 'marker', team: null, number: null, what: names[r.k] });
       }
-      var wm = r.m.match(/^(\d{1,3})(?:\s*\+\s*(\d{1,2}))?$/), mi = per && on && per !== 'p' && ps[per] && ps[per].ko != null && tc != null ? L.minuteInfo(per, tc, ps[per].ko) : null, w = resolveWho(r.n, t);
+      var wm = r.m.match(/^(\d{1,3})(?:\s*\+\s*(\d{1,2}))?$/), mi = per && on && per !== 'p' && ps[per] && ps[per].ko != null && tc != null ? L.minuteInfo(per, tc, ps[per].ko, sportOf(m)) : null, w = resolveWho(r.n, t);
       if (!mi && per && !on && !wm) mi = { label: L.BREAK[per], value: null };
       if (!mi) mi = wm ? { label: wm[0].replace(/\s/g, '') + "'", value: Number(wm[1]) + Number(wm[2] || 0) } : { label: '-', value: null };
       if (w.kind === 'other' && r.team != null) w.team = r.team;
       var what = r.src && r.src.what === r.d ? {} : { tone: null };
-      return Object.assign(ev, what, { period: per || (mi.value == null ? null : Number(wm ? wm[1] : mi.value) > 45 ? 'h2' : 'h1'), min_label: mi.label, min_val: mi.value, who: w.who, kind: w.kind, team: w.team, number: w.number, what: r.d });
+      return Object.assign(ev, what, { period: per || (mi.value == null ? null : Number(wm ? wm[1] : mi.value) > (isRugby(m) ? 40 : 45) ? 'h2' : 'h1'), min_label: mi.label, min_val: mi.value, who: w.who, kind: w.kind, team: w.team, number: w.number, what: r.d });
     });
     if (Object.keys(check).length) ps.scan = { check: check };
-    return { events: evs, periods: ps, score: L.scoreOf(evs, goalKeys()) };
+    return { events: evs, periods: ps, score: scoreOf(evs, m) };
   }
   async function reopenCheck(m) {
     var ev, kept = await scanDb(function (s) { return s.get(m.id); });
@@ -1852,7 +1870,7 @@
     function dot(i) { return h('i', { class: 'pdot', style: 'background:' + ctColor(teamCt(m, i)) }); }
     var d = new Date(m.created_at), ok = !isNaN(d), sc = m.score || {}, g = [Number(sc.h) || 0, Number(sc.a) || 0], pk = sc.ph || sc.pa ? [sc.ph || 0, sc.pa || 0] : null, more = [by ? h('span', { class: 'pbyn', title: 'Logged by ' + m.by, text: by }) : null, tag ? h('span', { class: 'tochk', text: tag }) : null];
     return [h('span', { class: 'pteam ph' }, dot(0), h('span', { class: 'ptn', text: m.home })), h('b', { class: 'pscore', text: g.join('\u2013') }), h('span', { class: 'pteam pa' }, h('span', { class: 'ptn', text: m.away }), dot(1)),
-      h('span', { class: 'pmore' }, h('span', { text: [ok ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '', m.competition || '', pk ? pk.join('\u2013') + ' pens' : ''].filter(Boolean).join(' \u00b7 ') + (by ? ' \u00b7' : '') }), more[0], more[1], icons || null)];
+      h('span', { class: 'pmore' }, h('span', { text: [ok ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '', m.competition || '', pk ? pk.join('\u2013') + (sc.r ? ' kicks' : ' pens') : ''].filter(Boolean).join(' \u00b7 ') + (by ? ' \u00b7' : '') }), more[0], more[1], icons || null)];
   }
   /* The card of the month a match belongs to, started when the month changes. */
   function monthCard(box, m, last) {
@@ -1982,7 +2000,7 @@
   function shiftTc(t, by) { return t == null ? t : ((t + by) % 86400 + 86400) % 86400; }
   /* Moves kick-offs with the clock, so the minutes stay right. ids: the rows whose timecodes move too; notes: also those of the match notes. */
   function moveMatch(m, by, ids, notes) {
-    Object.keys(m.periods || {}).forEach(function (k) { if (m.periods[k] && m.periods[k].ko != null) m.periods[k].ko = shiftTc(m.periods[k].ko, by); });
+    Object.keys(m.periods || {}).forEach(function (k) { if (m.periods[k] && m.periods[k].ko != null) m.periods[k].ko = shiftTc(m.periods[k].ko, by); if (m.periods[k] && m.periods[k].off) m.periods[k].off = m.periods[k].off.map(function (x) { return x.map(function (t) { return shiftTc(t, by); }); }); });
     S.events.forEach(function (e) { if (ids[e.id]) { e.tc = shiftTc(e.tc, by); queue('events', 'up', e.id, e); } });
     if (notes && m.notes) m.notes = notesText(parseNotes(m.notes).map(function (n) { n.tc = shiftTc(n.tc, by); return n; }));
     if (comp.stamp && comp.stamp.tc != null) comp.stamp.tc = shiftTc(comp.stamp.tc, by);
@@ -2035,12 +2053,13 @@
   function tick() {
     if (!match()) tickHome();
     if (notesOpen()) tickNotes();  /* the empty line keeps ticking until you type, in match and general notes */
-    var m = match(), st = L.stampAt(m ? m.periods : {}, Date.now(), offset()), live = isLive(m);
+    var m = match(), st = L.stampAt(m ? m.periods : {}, Date.now(), offset(), sportOf(match())), live = isLive(m);
     /* between sessions: a calm grey hours:minutes; live: the running timecode in yellow */
     /* seconds and frames also run for a moment after a sync, to compare with EVS */
     $('tcNow').textContent = live || Date.now() < tcSeen ? L.fmtTC(st.tc) : L.fmtTC(st.tc).slice(0, 5); tickSync();
     $('tcNow').className = live ? 'tc' : 'tc idle';
     /* before kick-off (also with no match open) it reads 0' so the line is never empty */
+    $('minNow').classList.toggle('off', !!m && L.isOff(livePeriod(m)));
     $('minNow').textContent = st.minVal != null ? st.minLabel : (!st.period ? "0'" : '');
     renderStamp();
   }
@@ -2104,18 +2123,27 @@
   function doStep() {
     var m = match(); if (!m) return;
     m.periods = m.periods || {};
-    var step = L.nextStep(m.periods, { et: m.has_et, pens: m.has_pens });
+    var step = L.nextStep(m.periods, { et: m.has_et, pens: m.has_pens, sport: sportOf(m) });
     if (!step) return;
     var now = Date.now(), tc = L.todTC(now, offset());
     if (step.action === 'start') {
       m.periods[step.key] = { ko: tc };
-      m.periods[step.key].koId = addMarker(m, step.label, step.key, false, L.stampAt(m.periods, now, offset()));
+      m.periods[step.key].koId = addMarker(m, step.label, step.key, false, L.stampAt(m.periods, now, offset(), sportOf(m)));
     } else {
+      if (L.isOff(m.periods[step.key])) m.periods[step.key].off[m.periods[step.key].off.length - 1][1] = tc;
       m.periods[step.key].ended = true;
       m.periods[step.key].endId = addMarker(m, step.label, step.key, true, { tc: tc });
     }
     saveMatch(m); writeCache(); clearComposer(); renderAll(); $('log').scrollTop = 0;
     toast(step.label + ' at ' + tcShort(tc), 'Undo', undoLast); if (step.key === 'h1') setTimeout(fetchUsage, 3000);  /* kick-off uses a session */
+  }
+  /* Rugby: the match clock stops when the referee calls time off, so the minutes have to as well. */
+  function livePeriod(m) { var k = m && !m.ended_at && L.currentPeriodKey(m.periods || {}); return k && k !== 'p' && !m.periods[k].ended ? m.periods[k] : null; }
+  function timeOff() {
+    var m = match(), p = livePeriod(m); if (!p || !isRugby(m)) return;
+    var tc = L.todTC(Date.now(), offset()); p.off = p.off || [];
+    if (L.isOff(p)) p.off[p.off.length - 1][1] = tc; else p.off.push([tc, null]);
+    saveMatch(m); writeCache(); renderHotbar(); tick();
   }
   function undoLast() {
     var m = match(); if (!m) return;
@@ -2174,13 +2202,13 @@
   function renderStamp() {
     var el = $('stamp'), m = match();
     if (!m) return;
-    var st = comp.stamp || L.stampAt(m.periods || {}, Date.now(), offset());
+    var st = comp.stamp || L.stampAt(m.periods || {}, Date.now(), offset(), sportOf(match()));
     el.classList.toggle('live', !comp.stamp);
     $('stTc').textContent = tcShort(st.tc);
     $('stMin').textContent = st.minLabel && st.minLabel !== '-' ? st.minLabel : '';
   }
   function ensureStamp() {
-    if (!comp.stamp) { var m = match(); comp.stamp = m ? L.stampAt(m.periods || {}, Date.now(), offset()) : null; }
+    if (!comp.stamp) { var m = match(); comp.stamp = m ? L.stampAt(m.periods || {}, Date.now(), offset(), sportOf(match())) : null; }
     renderStamp();
   }
   function composerChanged() {
@@ -2243,7 +2271,7 @@
       evsInp.focus(); evsInp.select(); return;
     }
     var what = whatText;  /* descriptions are kept exactly as typed: no suggestions, nothing learnt */
-    var who = resolveWho(whoText), stp = comp.stamp || L.stampAt(m.periods || {}, Date.now(), offset());
+    var who = resolveWho(whoText), stp = comp.stamp || L.stampAt(m.periods || {}, Date.now(), offset(), sportOf(match()));
     var ev = {
       id: uuid(), match_id: m.id, user_id: S.uid,
       tc: stp ? stp.tc : null, period: stp ? stp.period : null, min_label: stp ? stp.minLabel : '-', min_val: stp ? stp.minVal : null,
@@ -2357,7 +2385,8 @@
   /* Name and description in a logged row: plain text that shows a box on hover and edits in place. Enter or click away saves, Esc undoes. */
   /* logged rows, notes and the preview show hours:minutes:seconds; only the big clocks show frames */
   function tcShort(tc) { var t = L.fmtTC(tc); return /^\d\d:\d\d:\d\d:\d\d$/.test(t) ? t.slice(0, 8) : t; }
-  function goalKeys() { var k = eventKeys(); return { goal: k[0] && k[0][1], own: k[1] && k[1][1] }; }
+  function goalKeys(sport) { var k = eventKeys(sport); return { goal: k[0][1], own: k[1][1], t: k[0][1], c: k[1][1], p: k[2][1] }; }
+  function scoreOf(events, m) { var sp = sportOf(m); return L.scoreOf(events, goalKeys(sp), sp); }
   function inlineEdit(value, label, onSave) {
     var inp = h('input', { class: 'ined', value: value || '', 'aria-label': label, autocomplete: 'off', spellcheck: 'false', title: 'Click to edit' });
     var orig = value || '';
@@ -2389,7 +2418,7 @@
       h('div', { class: 'mlabel', text: r.what }),
       evsInput(r), h('span'));
   }
-  function toneOfRow(r) { return r.tone || L.toneOf(r.what); }
+  function toneOfRow(r) { return r.tone || L.toneOf(r.what, sportOf(match())); }
   function toneBtn(r) {
     var t = toneOfRow(r);
     return h('span', { class: 'tone ' + t, role: 'img', 'aria-label': t === 'pos' ? 'Positive' : t === 'neg' ? 'Negative' : 'Neither' });
@@ -2422,6 +2451,7 @@
     renderLog(); renderFilters();
   }
   function shortName(n) { return String(n || '').replace(/^(\p{Lu}\.\s*)+/u, '') || n; }
+  function posName(c, m) { return isRugby(m) && L.RUGBY_NAMES[c] ? L.RUGBY_NAMES[c] : c; }
   /* Clicking a player opens a small editor to fix names or numbers the reader got wrong. It never logs anything. */
   function editPlayer(ti, p) {
     var m = match(); if (!m) return;
@@ -2433,7 +2463,7 @@
     var posSel = null;
     if (p.starter) {
       posSel = h('select', { 'aria-label': 'Position' }, h('option', { value: '', text: 'No position' }));
-      L.POSITIONS.forEach(function (c) { var o = h('option', { value: c, text: c }); if (p.position === c) o.selected = true; posSel.appendChild(o); });
+      L.positionsOf(sportOf(m)).forEach(function (c) { var o = h('option', { value: c, text: posName(c, m) }); if (p.position === c) o.selected = true; posSel.appendChild(o); });
     }
     function save() {
       var name = nm.value.trim();
@@ -2454,7 +2484,7 @@
       saveMatch(m); closeModal(); renderAll();
     }
     [nm, no].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } }); });
-    openModal((ti ? m.away : m.home) + (p.position ? ' \u00b7 ' + p.position : p.starter ? '' : ' \u00b7 Bench'),
+    openModal((ti ? m.away : m.home) + (p.position ? ' \u00b7 ' + posName(p.position, m) : p.starter ? '' : ' \u00b7 Bench'),
       h('div', { class: 'mb pedit' }, h('div', { class: 'pe-no' }, h('div', { class: 'label', text: 'Number' }), no), h('div', { class: 'pe-nm' }, h('div', { class: 'label', text: 'Name' }), nm), posSel ? h('div', { class: 'pe-pos' }, h('div', { class: 'label', text: 'Position' }), posSel) : null),
       [(m.lineups[ti].subs || []).some(function (x) { return x.off === p.number || x.on === p.number; }) ? h('button', { class: 'btn quiet', style: 'margin-right:auto', text: 'Undo substitution', onclick: function () { var rs = m.lineups[ti].subs.filter(function (x) { return x.off === p.number || x.on === p.number; }), r = rs[rs.length - 1]; closeModal(); undoSub(ti, 0, r.off, r.on); } }) : null, h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Save', onclick: save })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
@@ -2466,11 +2496,12 @@
     var m = match(); if (!m) return;
     m.lineups = Array.isArray(m.lineups) ? m.lineups : [{ players: [] }, { players: [] }];
     var lu = m.lineups[ti] = m.lineups[ti] || { players: [] }; lu.players = lu.players || [];
-    var starter = bench == null ? lu.players.filter(function (q) { return q.starter; }).length < 11 : !bench;
+    var starter = bench == null ? lu.players.filter(function (q) { return q.starter; }).length < L.startersOf(sportOf(m)) : !bench;
     var no = h('input', { 'aria-label': 'Shirt number', inputmode: 'numeric', autocomplete: 'off', class: 'mono' }), nm = h('input', { 'aria-label': 'Player name', autocomplete: 'off', spellcheck: 'false' });
     no.addEventListener('input', function () { no.value = no.value.replace(/\D/g, '').slice(0, 3); });
     var pos = h('select', { 'aria-label': 'Position' }, h('option', { value: '', text: 'No position' }));
-    L.POSITIONS.forEach(function (c) { pos.appendChild(h('option', { value: c, text: c })); });
+    L.positionsOf(sportOf(m)).forEach(function (c) { pos.appendChild(h('option', { value: c, text: posName(c, m) })); });
+    if (isRugby(m)) no.addEventListener('input', function () { var n = Number(no.value); if (!n) return; side(n <= 15); pos.value = n <= 15 ? L.posForNumber(n) : ''; });  /* the shirt number says it all */
     var on = h('button', { type: 'button', text: 'Starting', onclick: function () { side(true); } }), off = h('button', { type: 'button', text: 'Bench', onclick: function () { side(false); } });
     function side(st) { starter = st; on.setAttribute('aria-pressed', String(st)); off.setAttribute('aria-pressed', String(!st)); pos.disabled = !st; if (!st) pos.value = ''; }
     side(starter);
@@ -2481,7 +2512,7 @@
       var same = lu.players.filter(function (q) { return q.number === n; })[0]; if (same) { toast('Number ' + n + ' is already ' + same.name); no.focus(); no.select(); return; }
       lu.players.push({ number: n, name: name, starter: starter, position: starter ? pos.value : '' });
       saveMatch(m); writeCache(); renderAll();
-      if (more) addPlayer(ti, lu.players.filter(function (q) { return q.starter; }).length < 11 ? !starter : true); else { closeModal(); $('who').focus(); }
+      if (more) addPlayer(ti, lu.players.filter(function (q) { return q.starter; }).length < L.startersOf(sportOf(m)) ? !starter : true); else { closeModal(); $('who').focus(); }
     }
     [nm, no].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(false); } }); });
     openModal((ti ? m.away : m.home) + ' \u00b7 Add player', h('div', { class: 'mb pedit padd' },
@@ -2499,10 +2530,11 @@
   }
   /* a football per goal (red-tinted for an own goal), top right of the player's circle */
   var BALL_SVG = "<svg viewBox='0 0 24 24' width='100%' height='100%' aria-hidden='true'><circle cx='12' cy='12' r='12' fill='#fff'/><circle cx='12' cy='12' r='9.4' fill='currentColor'/><clipPath id='bc'><circle cx='12' cy='12' r='9.4'/></clipPath><g clip-path='url(#bc)'><circle cx='12.2' cy='12.3' r='7.9' fill='#fff'/><g fill='currentColor'><polygon points='14.47,10.47 16.98,13.27 15.10,16.52 11.42,15.74 11.03,12.00'/><polygon points='15.88,0.98 18.16,4.12 15.88,7.26 12.19,6.06 12.19,2.18'/><polygon points='24.10,12.30 21.82,15.44 18.13,14.24 18.13,10.36 21.82,9.16'/><polygon points='15.88,23.62 12.19,22.42 12.19,18.54 15.88,17.34 18.16,20.48'/><polygon points='2.57,19.29 2.57,15.42 6.26,14.22 8.54,17.35 6.26,20.49'/><polygon points='2.57,5.31 6.26,4.11 8.54,7.25 6.26,10.38 2.57,9.18'/></g></g></svg>";
+  var OVAL_SVG = "<svg viewBox='0 0 24 24' width='100%' height='100%' aria-hidden='true'><circle cx='12' cy='12' r='12' fill='#fff'/><g transform='rotate(-38 12 12)' fill='none' stroke='currentColor' stroke-width='1.500' stroke-linecap='round'><ellipse cx='12' cy='12' rx='9.600' ry='5.900' fill='currentColor' stroke='none'/><path d='M7.500 12h9M10 10.300v3.400M12 10.300v3.400M14 10.300v3.400' stroke='#fff' stroke-width='1.200'/></g></svg>";
   function ballMarks(list, inline) {
     if (!list || !list.length) return null;
-    var box = h('span', { class: 'balls' + (inline ? ' inl' : ''), title: list.map(function (g) { return g === 'own' ? 'Own goal' : 'Goal'; }).join(', ') });
-    list.slice(0, 3).forEach(function (g) { var e = h('span', { class: 'ball' + (g === 'own' ? ' og' : '') }); e.innerHTML = BALL_SVG; box.appendChild(e); });
+    var box = h('span', { class: 'balls' + (inline ? ' inl' : ''), title: list.map(function (g) { return g === 'own' ? 'Own goal' : g === 'try' ? 'Try' : 'Goal'; }).join(', ') });
+    list.slice(0, 3).forEach(function (g) { var e = h('span', { class: 'ball' + (g === 'own' ? ' og' : '') }); e.innerHTML = g === 'try' ? OVAL_SVG : BALL_SVG; box.appendChild(e); });
     if (list.length > 3) box.appendChild(h('span', { class: 'bmore', text: '+' + (list.length - 3) }));
     return box;
   }
@@ -2533,7 +2565,7 @@
   }
   function doSub(ti, off, on) {
     var m = match(); if (!m) return;
-    var st = L.stampAt(m.periods || {}, Date.now(), offset());
+    var st = L.stampAt(m.periods || {}, Date.now(), offset(), sportOf(match()));
     if (!st.period) {
       /* before kick-off it's a late lineup change, not a substitution: swap them with no minute or sub badge */
       var lu0 = m.lineups[ti], pos0 = off.position || '', onpos0 = on.position || '';
@@ -2700,7 +2732,7 @@
     if (!list.length || !m) return;
     var shots = list.map(function (f) { return { blob: f, url: URL.createObjectURL(f) }; });
     var blank = { blankHome: !m.home || m.home === 'Home', blankAway: !m.away || m.away === 'Away' };
-    loadLineups(m, function () { return fetchLineups(shots, m.id); }, blank, function () { shots.forEach(function (x) { URL.revokeObjectURL(x.url); }); }, ti);
+    loadLineups(m, function () { return fetchLineups(shots, m.id, sportOf(m)); }, blank, function () { shots.forEach(function (x) { URL.revokeObjectURL(x.url); }); }, ti);
   }
   function wirePanelDrop(box, ti) {
     if (box._drop) return; box._drop = true;
@@ -2712,10 +2744,20 @@
     var t = teams(), m = match();
     var counts = L.countBy(S.events, function (r) { return r.kind === 'player' ? r.team + ':' + r.number : null; });
     /* red cards are the Red card hotkey's text logged against a player */
-    var gk = goalKeys(), goals = {};
-    S.events.forEach(function (r) { if (r.kind !== 'player') return; var g = L.isGoal(r.what, gk); if (g) (goals[r.team + ':' + r.number] = goals[r.team + ':' + r.number] || []).push(g); });
-    var redWord = L.norm(eventKeys()[2][1]), reds = {};
-    S.events.forEach(function (r) { if (r.kind === 'player' && L.norm(r.what) === redWord && !reds[r.team + ':' + r.number]) reds[r.team + ':' + r.number] = r.min_label && r.min_label !== '-' ? r.min_label : ''; });
+    var gk = goalKeys(), goals = {}, rug = !!m && isRugby(m);
+    S.events.forEach(function (r) { if (r.kind !== 'player') return; var g = rug ? ((L.pointsOf(r.what, gk) || {}).k === 'try' ? 'try' : null) : L.isGoal(r.what, gk); if (g) (goals[r.team + ':' + r.number] = goals[r.team + ':' + r.number] || []).push(g); });
+    var redWord = L.norm(eventKeys()[2][1]), yellowWord = L.norm(eventKeys()[3][1]), reds = {}, yellows = {};
+    S.events.forEach(function (r) {
+      if (r.kind !== 'player') return; var id = r.team + ':' + r.number, what = L.norm(r.what), min = r.min_label && r.min_label !== '-' ? r.min_label : '';
+      if (!rug) { if (what === redWord && !reds[id]) reds[id] = min; return; }
+      /* rugby: a second yellow is a red. After a 20 minute red card a replacement comes on, so the player can still be taken off. */
+      if (what === yellowWord || /\byellow card\b|\bsin.?bin/.test(what)) { if (yellows[id] == null) yellows[id] = min; else if (reds[id] == null) reds[id] = min; }
+      else if (/\bred card\b/.test(what) && reds[id] == null) reds[id] = min;
+    });
+    function cards(id, chip) {  /* the card on a player's circle, or with its minute on a bench row */
+      var red = reds[id] != null, min = red ? reds[id] : yellows[id]; if (min == null) return null; var c = h('span', { class: 'rcard' + (red ? '' : ' yel') });
+      return chip ? h('span', { class: 'schip' + (red ? ' red' : ' yel') }, c, min) : c;
+    }
     ['home', 'away'].forEach(function (id, ti) {
       var box = $(id); box.textContent = ''; wirePanelDrop(box, ti);
       if (!m) { box.appendChild(h('div', { class: 'ghost' }, h('span', { class: 'dot t' + ti }), h('span', { text: ti ? 'Away lineup' : 'Home lineup' }))); return; }
@@ -2730,8 +2772,8 @@
         box.appendChild(h('div', { class: 'pfoot' }, addB())); box.appendChild(pf); return;
       }
       var starters = team.players.filter(function (p) { return p.starter; }), bench = team.players.filter(function (p) { return !p.starter; });
-      var placed = L.layout(starters), placedSet = placed.map(function (x) { return x.player; });
-      var pitch = h('div', { class: 'pitch s' + ti }, h('div', { class: 'mk half' }), h('div', { class: 'mk circle' }), h('div', { class: 'mk box' }), h('div', { class: 'mk six' }));
+      var placed = L.layout(starters, sportOf(m)), placedSet = placed.map(function (x) { return x.player; });
+      var pitch = h.apply(null, ['div', { class: 'pitch s' + ti + (rug ? ' rug' : '') }].concat((rug ? ['half', 'l22 up', 'l22', 'l10 up', 'l10'] : ['half', 'circle', 'box', 'six']).map(function (c) { return h('div', { class: 'mk ' + c }); })));
       var subOff = {}, subOn = {};
       team.subs.forEach(function (x) { subOff[x.off] = x; subOn[x.on] = x; });
       function byNo(no) { return team.players.filter(function (q) { return q.number === no; })[0]; }
@@ -2740,10 +2782,10 @@
       function dupW(p) { return seenNo[p.number] > 1 ? h('span', { class: 'dupw', title: 'Two players share number ' + p.number + '. Click a player to fix it.', text: '!' }) : null; }
       placed.forEach(function (x) {
         var p = x.player, n = counts[ti + ':' + p.number], came = subOn[p.number], rd = reds[ti + ':' + p.number];
-        var el = h('button', { class: 'pp' + (rd != null ? ' redc' : ''), 'data-no': String(p.number), title: p.name + (p.position ? ' \u00b7 ' + p.position : ''), style: 'left:' + x.x + '%;top:' + x.y + '%', onclick: function () { if (el._dragged) return; editPlayer(ti, p); } },
-          h('span', { class: 'disc', text: String(p.number) }, ballMarks(goals[ti + ':' + p.number]), rd != null ? h('span', { class: 'rcard' }) : null, came ? h('span', { class: 'sbadge' }, swapIcon()) : null),
+        var el = h('button', { class: 'pp' + (rd != null && !rug ? ' redc' : ''), 'data-no': String(p.number), title: p.name + (p.position ? ' \u00b7 ' + posName(p.position, m) : ''), style: 'left:' + x.x + '%;top:' + x.y + '%', onclick: function () { if (el._dragged) return; editPlayer(ti, p); } },
+          h('span', { class: 'disc', text: String(p.number) }, ballMarks(goals[ti + ':' + p.number]), cards(ti + ':' + p.number), came ? h('span', { class: 'sbadge' }, swapIcon()) : null),
           h('span', { class: 'pn' }, dupW(p), shortName(p.name)));
-        el._sp = p; wirePitchDrag(el, ti, p, rd != null);
+        el._sp = p; wirePitchDrag(el, ti, p, rd != null && !rug);
         pitch.appendChild(el);
       });
       box.appendChild(pitch);
@@ -2751,13 +2793,13 @@
         if (!players.length) return;
         box.appendChild(h('div', { class: 'grp label', text: label }));
         players.forEach(function (p) {
-          var n = counts[ti + ':' + p.number], on = subOff[p.number], rd = reds[ti + ':' + p.number], gone = on && byNo(on.on), canDrag = !nopos && !on && rd == null;
-          var row = h('button', { class: 'pl' + (on ? ' on' : '') + (canDrag ? ' drag' : '') + (nopos ? ' nopos' : '') + (rd != null ? ' redc' : ''), 'data-no': String(p.number), title: on ? 'Replaced by ' + (gone ? gone.name : '#' + on.on) + ' ' + on.min : canDrag ? 'Drag onto a starter to substitute' : nopos && rd == null ? 'Drag onto a bench player to substitute' : null,
+          var n = counts[ti + ':' + p.number], on = subOff[p.number], rd = reds[ti + ':' + p.number], gone = on && byNo(on.on), canDrag = !nopos && (!on || rug) && rd == null;  /* rugby: players come back on after blood, HIA and front row changes */
+          var row = h('button', { class: 'pl' + (on ? ' on' : '') + (canDrag ? ' drag' : '') + (nopos ? ' nopos' : '') + (rd != null && !rug ? ' redc' : ''), 'data-no': String(p.number), title: on ? 'Replaced by ' + (gone ? gone.name : '#' + on.on) + ' ' + on.min : canDrag ? 'Drag onto a starter to substitute' : nopos && rd == null ? 'Drag onto a bench player to substitute' : null,
             onclick: function () { if (row._dragged) return; editPlayer(ti, p); } },
             h('span', { class: 'n', text: String(p.number) }), h('span', null, p.name, dupW(p), nopos ? h('span', { class: 'dupw', title: 'No position. Click to add one.', text: '!' }) : null),
-            h('span', { class: 'rt' }, goals[ti + ':' + p.number] ? ballMarks(goals[ti + ':' + p.number], true) : null, on ? h('span', { class: 'schip' }, swapIcon(), on.min) : null, rd != null ? h('span', { class: 'schip red' }, h('span', { class: 'rcard' }), rd) : null, null));
+            h('span', { class: 'rt' }, goals[ti + ':' + p.number] ? ballMarks(goals[ti + ':' + p.number], true) : null, on ? h('span', { class: 'schip' }, swapIcon(), on.min) : null, cards(ti + ':' + p.number, true)));
           if (canDrag) { row._p = p; wireSubDrag(row, ti, p); }
-          if (nopos) { row._sp = p; wirePitchDrag(row, ti, p, rd != null); }
+          if (nopos) { row._sp = p; wirePitchDrag(row, ti, p, rd != null && !rug); }
           box.appendChild(row);
         });
       }
@@ -2767,23 +2809,24 @@
     });
   }
   /* Fixed number hotkeys. Plain numbers work when no box has the cursor; hold Option (Alt) while typing. */
-  var EVENT_DEFAULTS = { '2': 'goal', '3': 'own goal', '4': 'red card', '5': 'penalty conceded' };
+  var EVENT_DEFAULTS = { '2': 'goal', '3': 'own goal', '4': 'red card', '5': 'penalty conceded' }, RUGBY_EVENTS = { '2': 'try', '3': 'conversion', '4': 'penalty goal', '5': 'yellow card' };
+  function eventDefaults(sport) { return sport === 'rugby' ? RUGBY_EVENTS : EVENT_DEFAULTS; }
   function cap1(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
   /* Keys 2-5 can be renamed in Settings; the text is the button label and what gets filled into Description. */
-  function eventKeys() {
-    var hk = settings().hk;
+  function eventKeys(sport) {
+    sport = sport || sportOf(match()); var hk = own('hk', sport), names = eventDefaults(sport);
     return ['2', '3', '4', '5'].map(function (n) {
-      var t = String(hk[n] || '').trim() || EVENT_DEFAULTS[n];
+      var t = String(hk[n] || '').trim() || names[n];
       return [n, t.toLowerCase(), cap1(t)];
     });
   }
   function clockKey(kind) {
-    var m = match(), step = m && !m.ended_at ? L.nextStep(m.periods || {}, { et: m.has_et, pens: m.has_pens }) : null;
+    var m = match(), step = m && !m.ended_at ? L.nextStep(m.periods || {}, { et: m.has_et, pens: m.has_pens, sport: sportOf(m) }) : null;
     return step && step.action === kind ? step : null;
   }
   /* What 5 and 6 will do next, even while they can't be pressed yet, so the labels read ahead. */
   function peekLabels(m) {
-    var o = { et: m.has_et, pens: m.has_pens }, p = JSON.parse(JSON.stringify(m.periods || {}));
+    var o = { et: m.has_et, pens: m.has_pens, sport: sportOf(m) }, p = JSON.parse(JSON.stringify(m.periods || {}));
     var start = null, end = null;
     for (var i = 0; i < 4 && (!start || !end); i++) {
       var st = L.nextStep(p, o);
@@ -2798,7 +2841,7 @@
     bar.hidden = !m || !!m.ended_at;
     var sr = $('search'); sr.disabled = !m; if (!m) sr.value = '';
     $('endBtn').hidden = !m || !!m.ended_at; $('notesBtn').hidden = !m || !!m.ended_at;
-    bar.classList.toggle('nokeys', !settings().useHk);
+    bar.classList.toggle('nokeys', !settings().useHk); bar.classList.toggle('seven', !!m && isRugby(m));
     if (bar.hidden) return;
     function key(n, label, cls, disabled) {
       return h('button', { class: 'hkb' + (cls ? ' ' + cls : ''), 'data-key': n, disabled: !!disabled, title: 'Key ' + n, onclick: function () { runHotkey(n); } },
@@ -2809,6 +2852,7 @@
     eventKeys().forEach(function (k) { bar.appendChild(key(k[0], k[2])); });
     if (!end && canEnd(m)) bar.appendChild(key('6', ui.endArmed ? 'Confirm end' : 'End session', 'endsess' + (ui.endArmed ? ' armed' : '')));
     else bar.appendChild(key('6', end ? end.label : peek.end || 'Half time', end ? 'stop' : '', !end));
+    if (isRugby(m)) { var lp = livePeriod(m), off = L.isOff(lp); bar.appendChild(key('7', off ? 'Time on' : 'Time off', off ? 'toff' : '', !lp)); }
   }
   function runHotkey(n) {
     if (!match()) return;
@@ -2818,6 +2862,7 @@
     if (ev) { fireHotkey(ev[1]); return; }
     if (n === '1' && clockKey('start')) doStep();
     if (n === '6') { if (clockKey('end')) doStep(); else if (canEnd(match())) endSession(); }
+    if (n === '7') timeOff();
   }
   /* Team name, colour dot and score sit in the top panel, directly above each lineup. */
   /* Tap a big team name to rename it in place: Enter or clicking away saves, Esc cancels. */
@@ -2845,7 +2890,7 @@
   }
   function renderHeads(m) {
     if (ui.editingName) return;
-    var t = teams(), sc = L.scoreOf(S.events, goalKeys());
+    var t = teams(), sc = scoreOf(S.events, match());
     [['hHome', 0], ['hAway', 1]].forEach(function (x) {
       var el = $(x[0]), ti = x[1]; el.textContent = '';
       if (!m) return;
@@ -2861,7 +2906,7 @@
     document.querySelector('.composer').hidden = !m || !!m.ended_at;
     renderHeads(m);
     if (!m) { document.title = tabTitle(); return; }
-    var sc = L.scoreOf(S.events, goalKeys()), was = m.score || {};
+    var sc = scoreOf(S.events, match()), was = m.score || {};
     /* keep the saved score in step with the log so the match list can show it */
     if (['h', 'a', 'ph', 'pa'].some(function (k) { return (was[k] || 0) !== sc[k]; })) { m.score = sc; saveMatch(m); }
     document.title = tabTitle();
@@ -2936,7 +2981,7 @@
     if (S.matchId === id) switchMatch(null); else { writeCache(); renderHome(); }
     toast('Match deleted');
   }
-  function tickHome() { var e = $('homeTc'); if (e) e.textContent = L.fmtTC(L.stampAt({}, Date.now(), offset()).tc); }
+  function tickHome() { var e = $('homeTc'); if (e) e.textContent = L.fmtTC(L.stampAt({}, Date.now(), offset(), sportOf(match())).tc); }
   function gearIcon() {
     var e = document.createElement('span'); e.className = 'eyeic';
     e.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
@@ -2960,7 +3005,7 @@
   function notesText(rows) { var k = rows.filter(function (r) { return r.t.trim(); }); return k.length ? JSON.stringify(k) : ''; }
   function hasNotes(m) { return parseNotes(m && m.notes).length > 0; }
   function liveStamp() {
-    var m = match(), st = L.stampAt(m ? m.periods : {}, Date.now(), offset());
+    var m = match(), st = L.stampAt(m ? m.periods : {}, Date.now(), offset(), sportOf(match()));
     if (!m) return { tc: st.tc, min: '' };  /* general notes: time of day only */
     return { tc: st.tc, min: st.minVal != null ? st.minLabel : (st.period ? st.minLabel : "0'") };
   }
@@ -3058,33 +3103,36 @@
     s.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.2 8.9a2.9 2.9 0 0 1 5.6 1.1c0 1.9-2.8 2.4-2.8 4.1"/><circle cx="12" cy="16.9" r=".45" fill="currentColor"/></svg>';
     return s.firstChild;
   }
-  var TUT = [
-    { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>New match</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting XIs and subs are imported in a few seconds.',
-      pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>Brentford</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>Newcastle</div>' +
+  var RUGBY_PIC = '<div class="tuc tulu"><div class="tupitch"><i class="tuhalf"></i>' + [[1, 27, 9], [2, 50, 9], [3, 73, 9], [4, 38, 21], [5, 62, 21], [6, 17, 33], [8, 50, 34], [9, 37, 47], [10, 58, 56], [12, 36, 67], [13, 64, 71], [15, 50, 90]].map(function (x) { return '<span class="tup" style="left:' + x[1] + '%;top:' + x[2] + '%">' + x[0] + '</span>'; }).join('') + '<span class="tup" style="left:13%;top:78%">11</span><span class="tup tutgt" style="left:83%;top:28%">7<em class="tusub"></em></span><span class="tup" style="left:87%;top:81%">14</span></div>';
+  /* rg: the rugby version */
+  function tutPages(rg) { return [
+    { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>New match</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting ' + (rg ? 'XVs and replacements' : 'XIs and subs') + ' are imported in a few seconds. Choose <b>football</b> or <b>rugby union</b> in Settings.',
+      pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>' + (rg ? 'Leicester' : 'Brentford') + '</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>' + (rg ? 'Saracens' : 'Newcastle') + '</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
     { t: 'Monthly limits', d: 'Each account has a monthly session limit. A session is counted once the match is <b>kicked off</b>, with or without lineups. You can view your remaining sessions in <b>Settings</b>.',
       pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry. If the timecode differs from EVS, click it to sync.',
-      pic: '<div class="tuc"><div class="tucomp"><span class="tutc">20:14:07</span><span class="tumin">23\'</span><span class="tuin">Schade</span><span class="tuin">Chance</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
-           '<div class="turow"><span class="tutc f">20:11:52</span><span class="tumin f">21\'</span><span><span class="tud sm" style="background:#e30613"></span>Igor Thiago</span><span>Shot saved</span><span class="tuclipn">111</span></div>' +
-           '<div class="turow"><span class="tutc f">20:06:31</span><span class="tumin f">15\'</span><span><span class="tud sm" style="background:#2b2b2b;box-shadow:0 0 0 1px #fff inset"></span>Barnes</span><span>Goal</span><span class="tuclipn">108</span></div></div>' },
-    { t: 'Hotkeys', d: 'Use number keys to record timecodes for kick-off and half-time, and other major events. Hotkeys can be customised or turned off in Settings.',
-      pic: '<div class="tuc tuhk"><span class="tukb go"><kbd>1</kbd>Kick off</span><span class="tukb hit"><kbd>2</kbd>Goal</span><span class="tukb"><kbd>3</kbd>Own goal</span><span class="tukb"><kbd>4</kbd>Red card</span><span class="tukb"><kbd>5</kbd>Penalty conceded</span><span class="tukb stop"><kbd>6</kbd>Half time</span></div>' },
-    { t: 'Lineups', d: 'Drag a sub onto the pitch to log a substitution, or drag two players to swap their positions.',
-      pic: '<div class="tuc tulu"><div class="tupitch"><i class="tuhalf"></i><i class="tubox"></i>' +
+      pic: '<div class="tuc"><div class="tucomp"><span class="tutc">20:14:07</span><span class="tumin">23\'</span><span class="tuin">' + (rg ? 'Harris' : 'Schade') + '</span><span class="tuin">' + (rg ? 'Line break' : 'Chance') + '</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
+           '<div class="turow"><span class="tutc f">20:11:52</span><span class="tumin f">21\'</span><span><span class="tud sm" style="background:#e30613"></span>' + (rg ? 'Ward' : 'Igor Thiago') + '</span><span>' + (rg ? 'Turnover won' : 'Shot saved') + '</span><span class="tuclipn">111</span></div>' +
+           '<div class="turow"><span class="tutc f">20:06:31</span><span class="tumin f">15\'</span><span><span class="tud sm" style="background:#2b2b2b;box-shadow:0 0 0 1px #fff inset"></span>Barnes</span><span>' + (rg ? 'Try' : 'Goal') + '</span><span class="tuclipn">108</span></div></div>' },
+    { t: 'Hotkeys', d: 'Use number keys to record timecodes for kick-off and half-time, and other major events. ' + (rg ? '<b>7</b> stops the match clock when the referee calls time off. ' : '') + 'Hotkeys can be customised or turned off in Settings.',
+      pic: '<div class="tuc tuhk"><span class="tukb go"><kbd>1</kbd>Kick off</span><span class="tukb hit"><kbd>2</kbd>' + (rg ? 'Try' : 'Goal') + '</span><span class="tukb"><kbd>3</kbd>' + (rg ? 'Conversion' : 'Own goal') + '</span><span class="tukb"><kbd>4</kbd>' + (rg ? 'Penalty goal' : 'Red card') + '</span><span class="tukb"><kbd>5</kbd>' + (rg ? 'Yellow card' : 'Penalty conceded') + '</span><span class="tukb stop"><kbd>6</kbd>Half time</span>' + (rg ? '<span class="tukb"><kbd>7</kbd>Time off</span>' : '') + '</div>' },
+    { t: 'Lineups', d: 'Drag a ' + (rg ? 'replacement' : 'sub') + ' onto the pitch to log a ' + (rg ? 'replacement' : 'substitution') + ', or drag two players to swap their positions.',
+      pic: (rg ? RUGBY_PIC : '<div class="tuc tulu"><div class="tupitch"><i class="tuhalf"></i><i class="tubox"></i>' +
            '<span class="tup" style="left:50%;top:84%">1</span><span class="tup" style="left:22%;top:64%">2</span><span class="tup" style="left:41%;top:66%">5</span><span class="tup" style="left:59%;top:66%">6</span><span class="tup" style="left:78%;top:64%">3</span>' +
-           '<span class="tup" style="left:32%;top:42%">8</span><span class="tup" style="left:68%;top:42%">10</span><span class="tup tuhl" style="left:50%;top:20%">9<em class="tuball"></em></span><span class="tup" style="left:20%;top:24%">7</span><span class="tup tutgt" style="left:80%;top:24%">11<em class="tusub"></em></span></div>' +
-           '<svg class="tuarrow" viewBox="0 0 100 50" fill="none"><path d="M92 9 C 66 9, 40 18, 20 34" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path d="M21 25 L18 36 L29 37" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="tubench"><div class="tubl tudrag"><span class="tup sm">19</span>Schade</div><div class="tubl"><span class="tup sm">14</span>Lewis-Potter</div><div class="tubl"><span class="tup sm">23</span>Yarmoliuk</div></div></div>' },
+           '<span class="tup" style="left:32%;top:42%">8</span><span class="tup" style="left:68%;top:42%">10</span><span class="tup tuhl" style="left:50%;top:20%">9<em class="tuball"></em></span><span class="tup" style="left:20%;top:24%">7</span><span class="tup tutgt" style="left:80%;top:24%">11<em class="tusub"></em></span></div>') +
+           '<svg class="tuarrow" viewBox="0 0 100 50" fill="none"><path d="M92 9 C 66 9, 40 18, 20 34" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path d="M21 25 L18 36 L29 37" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="tubench"><div class="tubl tudrag"><span class="tup sm">19</span>' + (rg ? 'Harris' : 'Schade') + '</div><div class="tubl"><span class="tup sm">' + (rg ? 21 : 14) + '</span>' + (rg ? 'Ellis' : 'Lewis-Potter') + '</div><div class="tubl"><span class="tup sm">23</span>' + (rg ? 'Marsh' : 'Yarmoliuk') + '</div></div></div>' },
     { t: 'Notes', d: TOUCH ? 'Tap the <b>pencil</b> to open your notes: each line records the timecode as you start typing. Tap <b>Close notes</b> to return to log screen.' : 'Press <b>Esc</b> to open your notes: each line records the timecode as you start typing. Press <b>Esc</b> again to close notes and return to log screen.',
-      pic: '<div class="tuc tunt"><div class="tuesc"><kbd>Esc</kbd></div><div class="tunotes"><div class="tunr"><span class="tutc f">20:09:12</span><span class="tumin f">18\'</span><span>Defensive line too high, space in behind</span></div><div class="tunr"><span class="tutc f">20:15:40</span><span class="tumin f">24\'</span><span>High press working, three turnovers</span></div><div class="tunr"><span class="tutc f">20:21:03</span><span class="tumin f">30\'</span><span>Check VAR angle for the handball</span></div></div></div>' },
+      pic: '<div class="tuc tunt"><div class="tuesc"><kbd>Esc</kbd></div><div class="tunotes"><div class="tunr"><span class="tutc f">20:09:12</span><span class="tumin f">18\'</span><span>' + (rg ? 'Blitz defence up fast, space in behind' : 'Defensive line too high, space in behind') + '</span></div><div class="tunr"><span class="tutc f">20:15:40</span><span class="tumin f">24\'</span><span>' + (rg ? 'Winning the breakdown, three turnovers' : 'High press working, three turnovers') + '</span></div><div class="tunr"><span class="tutc f">20:21:03</span><span class="tumin f">30\'</span><span>' + (rg ? 'Check TMO angle for the grounding' : 'Check VAR angle for the handball') + '</span></div></div></div>' },
     { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your team by email. Shared logs and notes can be viewed by everyone in the group.',
-      pic: '<div class="tuc tugp"><div class="tugh"><span class="tume"></span><span class="on">Euros 2028</span></div><div class="tugs">Euros</div><div class="tugr"><span class="tutc f">1 Jul</span><span class="tug1"><span class="tud sm" style="background:#8a8a8a"></span>Germany</span><b>2\u20131</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 1</span></div><div class="tugr"><span class="tutc f">25 Jun</span><span class="tug1"><span class="tud sm" style="background:#c8323c"></span>Spain</span><b>0\u20130</b><span class="tug2">England<span class="tud sm" style="background:#b9c4d6"></span></span><span class="tugb">User 2</span></div><div class="tugr"><span class="tutc f">17 Jun</span><span class="tug1"><span class="tud sm" style="background:#e0a62a"></span>Belgium</span><b>1\u20132</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 3</span></div></div>' }
-  ];
+      pic: '<div class="tuc tugp"><div class="tugh"><span class="tume"></span><span class="on">' + (rg ? 'Six Nations 2027' : 'Euros 2028') + '</span></div><div class="tugs">' + (rg ? 'Six Nations' : 'Euros') + '</div><div class="tugr"><span class="tutc f">' + (rg ? '20 Mar' : '1 Jul') + '</span><span class="tug1"><span class="tud sm" style="background:#8a8a8a"></span>' + (rg ? 'Ireland' : 'Germany') + '</span><b>' + (rg ? '24\u201317' : '2\u20131') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 1</span></div><div class="tugr"><span class="tutc f">' + (rg ? '13 Mar' : '25 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#c8323c"></span>' + (rg ? 'Wales' : 'Spain') + '</span><b>' + (rg ? '10\u201331' : '0\u20130') + '</b><span class="tug2">England<span class="tud sm" style="background:#b9c4d6"></span></span><span class="tugb">User 2</span></div><div class="tugr"><span class="tutc f">' + (rg ? '6 Mar' : '17 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#e0a62a"></span>' + (rg ? 'Scotland' : 'Belgium') + '</span><b>' + (rg ? '19\u201322' : '1\u20132') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 3</span></div></div>' }
+  ]; }
+  var TUT = [];
   var tutI = 0, tutFirst = false, tutStay = false;
   function tutOpen() { return !$('tutScrim').hidden; }
   function openTutorial(first, stay) {  /* stay: over Settings, which is there again afterwards */
     if (!stay) closeSettings(); if (notesOpen()) closeNotes();
-    tutI = 0; tutFirst = !!first; tutStay = !!stay; renderTut(); $('tutScrim').hidden = false;
+    tutI = 0; tutFirst = !!first; tutStay = !!stay; TUT = tutPages(settings().sport === 'rugby'); renderTut(); $('tutScrim').hidden = false;
     setTimeout(function () { var n = $('tutNext'); if (n) n.focus(); }, 30);
   }
   function closeTutorial() {
@@ -3217,13 +3265,13 @@
     var last = null, ready = false, editing = false, tools = h('span', { class: 'sumtools' });
     if (!x.shared && x.ended_at && !PHONE) { var ed = h('button', { class: 'iconbtn shrb', 'aria-label': 'Edit', title: 'Edit', 'aria-pressed': 'false', onclick: function () { if (!ready) { toast('Still loading, try again'); return; } editing = !editing; ed.setAttribute('aria-pressed', String(editing)); ed.title = editing ? 'Done editing' : 'Edit'; repaint(); } }, noteIcon()); tools.appendChild(ed); }
     if (!x.shared && x.ended_at) { var sb1 = h('button', { class: 'iconbtn shrb', 'aria-label': 'Share', title: 'Share', onclick: function () { openShare(x); } }, groupIcon()); tools.appendChild(sb1); }
-    var exp = exportBtn(function () { return last && { x: x, events: last, score: L.scoreText(x.shared ? x.score : L.scoreOf(last, goalKeys())) }; }); tools.appendChild(exp);
+    var exp = exportBtn(function () { return last && { x: x, events: last, score: L.scoreText(x.shared ? x.score : scoreOf(last, x)) }; }); tools.appendChild(exp);
     xb.before(tools);
     function repaint() { shown = ''; paint(last); }
     /* Every change saves by itself, like in the live log. The score follows when an edit adds or removes a goal. */
     function change(fn) {
-      var was = JSON.stringify(L.scoreOf(last, goalKeys())); fn(); evMem[x.id] = last;
-      var now = L.scoreOf(last, goalKeys()), m0 = S.matches.filter(function (y) { return y.id === x.id; })[0] || x;
+      var was = JSON.stringify(scoreOf(last, x)); fn(); evMem[x.id] = last;
+      var now = scoreOf(last, x), m0 = S.matches.filter(function (y) { return y.id === x.id; })[0] || x;
       x.score = m0.score = now; saveMatch(m0);  /* also tells your other devices that this log changed */
       if (JSON.stringify(now) !== was && !match()) renderHome();
       /* a moment later, so the box clicked or tabbed to next keeps the cursor */
@@ -3255,7 +3303,7 @@
       var keep = body.scrollTop; painted = true; shown = key;
       body.textContent = '';
       requestAnimationFrame(function () { body.scrollTop = keep; });
-      last = events; if (exp.warm) exp.warm(); var sc = x.shared ? (x.score || { h: 0, a: 0 }) : L.scoreOf(events, goalKeys()), rows = events.filter(function (r) { return r.kind !== 'marker'; });
+      last = events; if (exp.warm) exp.warm(); var sc = x.shared ? (x.score || { h: 0, a: 0 }) : scoreOf(events, x), rows = events.filter(function (r) { return r.kind !== 'marker'; });
       var pos = rows.filter(function (r) { return toneOfRow(r) === 'pos'; }).length, neg = rows.filter(function (r) { return toneOfRow(r) === 'neg'; }).length;
       m.querySelector('.mh h2').textContent = x.home + ' ' + L.scoreText(sc) + ' ' + x.away;
       var hh = m.querySelector('.mh h2'), meta = m.querySelector('.mh .summeta');
@@ -3310,7 +3358,7 @@
     groups: '<circle cx="9" cy="8" r="3.200"/><path d="M3 19c.5-3.300 2.900-5 6-5s5.500 1.700 6 5M15.500 5.200a3.200 3.200 0 0 1 0 5.700M17.500 14.300c2 .7 3.200 2.300 3.500 4.700"/>', theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
     keys: '<rect x="3" y="6.500" width="18" height="11" rx="2"/><path d="M7 10.500h.01M11 10.500h.01M15 10.500h.01M8.500 14h7"/>', fb: '<path d="M4 5.500h16v11H11l-4.500 3.500v-3.500H4z"/>', mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="2"/><path d="m4.500 7 7.500 6 7.500-6"/>',
     doc: '<path d="M6.500 3.500h7l4 4v13h-11zM13.500 3.500v4h4M9.500 12.500h5M9.500 16h5"/>', lock: '<rect x="5.500" y="10.500" width="13" height="9" rx="2"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>', trash: '<path d="M4.500 6.500h15M9.500 6.500v-2h5v2M6.500 6.500l.8 13h9.400l.8-13M10.200 10v6M13.800 10v6"/>',
-    out: '<path d="M10 4.500H5.500v15H10M14.500 8l4 4-4 4M18.500 12H9.500"/>', info: '<circle cx="12" cy="12" r="8.200"/><path d="M12 11v5M12 8h.01"/>', chart: '<path d="M4.500 19.500h15M7 16v-5M12 16V6M17 16v-8"/>', plus: '<path d="M12 5.500v13M5.500 12h13"/>', down: '<path d="M12 4.500v10.500M7.500 11l4.500 4.500 4.500-4.500M4.500 19.500h15"/>', help: '<circle cx="12" cy="12" r="8.200"/><path d="M9.700 9.700a2.400 2.400 0 0 1 4.600.9c0 1.600-2.300 1.900-2.300 3.300M12 16.500h.01"/>', ball: '<rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="M12 5.500v13"/><circle cx="12" cy="12" r="2.600"/>',
+    out: '<path d="M10 4.500H5.500v15H10M14.500 8l4 4-4 4M18.500 12H9.500"/>', info: '<circle cx="12" cy="12" r="8.200"/><path d="M12 11v5M12 8h.01"/>', chart: '<path d="M4.500 19.500h15M7 16v-5M12 16V6M17 16v-8"/>', plus: '<path d="M12 5.500v13M5.500 12h13"/>', down: '<path d="M12 4.500v10.500M7.500 11l4.500 4.500 4.500-4.500M4.500 19.500h15"/>', help: '<circle cx="12" cy="12" r="8.200"/><path d="M9.700 9.700a2.400 2.400 0 0 1 4.600.9c0 1.600-2.300 1.900-2.300 3.300M12 16.500h.01"/>', sport: '<path d="M12 20.500v-5.500M7 15h10M7 15V3.500M17 15V3.500"/>', ball: '<rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="M12 5.500v13"/><circle cx="12" cy="12" r="2.600"/>',
     receipt: '<path d="M6 3.500h12v17l-2.400-1.600-2.400 1.600-2.400-1.600-2.400 1.600L6 20.500zM9.500 8.500h5M9.500 12.500h5"/>', x: '<path d="M7 7l10 10M17 7 7 17"/>', go: '<path d="m9 5 7 7-7 7"/>', back: '<path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/>' };
   function sIcon(n, cls) { var e = h('span', { class: cls || 'si', 'aria-hidden': 'true' }); e.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (cls ? 2 : 1.7) + '" stroke-linecap="round" stroke-linejoin="round">' + S_ICONS[n] + '</svg>'; return e; }
   function sRow(icon, text, value, go, cls, bare) {  /* go: a function, or the address of a page outside the app */
@@ -3374,7 +3422,7 @@
 
   function openSettings() {
     var sc = $('settingsScrim'); sStack = []; $('settings').textContent = ''; sc.classList.remove('gone'); sc.hidden = false;
-    sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, invites.length, effTheme(), settings().useHk, settings().def.comp, S.profile && S.profile.display_name]); } });
+    sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, invites.length, effTheme(), settings().useHk, settings().sport, own('def', settings().sport).comp, S.profile && S.profile.display_name]); } });
     fetchUsage(); loadDoc('terms'); loadDoc('privacy');
   }
   function closeSettings() {
@@ -3392,8 +3440,8 @@
       sSect('Account', sRow('user', 'Account', (S.profile && S.profile.display_name) || '', openAccount),
         !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
         sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : groups.length ? String(groups.length) : '', openGroups)),
-      sSect('App', sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
-        PHONE ? null : sRow('ball', 'Match defaults', settings().def.comp || '', openDefaults)),
+      sSect('App', sRow('sport', 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', openSport), sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
+        PHONE ? null : sRow('ball', 'Match defaults', own('def', settings().sport).comp || '', openDefaults)),
       sSect('Help', sRow('help', 'How to use Timecode', '', function () { openTutorial(false, true); }), sRow('fb', 'Feedback', '', openFeedback), sRow('mail', 'Contact support', '', 'mailto:support@timecodelog.com')),
       sSect('About', sRow('doc', 'Terms of Service', '', function () { openDoc('terms'); }), sRow('lock', 'Privacy Policy', '', function () { openDoc('privacy'); })),
       sSect('', sAsk('out', 'Sign out', '', 'Sign out?', 'Sign out', async function (b) { await leave(b); return !!S.uid; })),
@@ -3418,6 +3466,13 @@
       return [box];
     }, { sig: function () { var d = docs[id]; return !d ? 'no' : d.wait ? 'wait' : 'yes'; } });
   }
+  function openSport() {
+    sPage('sport', 'Sport', function () {
+      return [sSect.apply(null, ['New matches'].concat([['football', 'Football'], ['rugby', 'Rugby union']].map(function (o) {
+        var on = settings().sport === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ sport: o[0] }); sRedraw(); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
+      })))];
+    }, { sig: function () { return settings().sport; } });
+  }
   function openLook() {
     sPage('look', 'Appearance', function () {
       return [sSect.apply(null, [''].concat([['light', 'Light'], ['dark', 'Dark']].map(function (o) {
@@ -3426,33 +3481,33 @@
     }, { sig: effTheme });
   }
   function openKeys() {
-    var m = match(), locked = !!(m && !m.ended_at && m.periods && L.currentPeriodKey(m.periods));
+    var m = match(), locked = !!(m && !m.ended_at && m.periods && L.currentPeriodKey(m.periods)), sp = sportOf(m), names = eventDefaults(sp);
     sPage('keys', 'Hotkeys', function () {
-      var names = ['2', '3', '4', '5'].map(function (n) {
-        var cur = String(settings().hk[n] || '').trim(), inp = h('input', { value: cur || EVENT_DEFAULTS[n], maxlength: '16', 'aria-label': 'Hotkey ' + n, autocomplete: 'off', spellcheck: 'false', disabled: locked });
+      var boxes = ['2', '3', '4', '5'].map(function (n) {
+        var cur = String(own('hk', sp)[n] || '').trim(), inp = h('input', { value: cur || names[n], maxlength: '16', 'aria-label': 'Hotkey ' + n, autocomplete: 'off', spellcheck: 'false', disabled: locked });
         inp.addEventListener('change', function () {
-          var v = inp.value.trim(), m2 = Object.assign({}, settings().hk);
-          if (!v || v.toLowerCase() === EVENT_DEFAULTS[n]) { delete m2[n]; inp.value = EVENT_DEFAULTS[n]; } else m2[n] = v;
-          setSettings({ hk: m2 }); renderHotbar();
+          var v = inp.value.trim(), m2 = Object.assign({}, own('hk', sp));
+          if (!v || v.toLowerCase() === names[n]) { delete m2[n]; inp.value = names[n]; } else m2[n] = v;
+          setOwn('hk', m2, sp); renderHotbar();
         });
         inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); e.stopPropagation(); });
         return h('div', { class: 'hkrow' }, h('kbd', { text: n }), inp);
       });
       return [sSect.apply(null, [''].concat([[true, 'On'], [false, 'Off']].map(function (o) {
         var on = !!settings().useHk === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ useHk: o[0] }); renderAll(); sRedraw(); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
-      }))), h('section', { class: 'ssec' + (settings().useHk ? '' : ' faded') }, h('div', { class: 'label', text: locked ? 'Names locked during a match' : 'Names' }), h.apply(null, ['div', { class: 'hkgrid' }].concat(names)))];
+      }))), h('section', { class: 'ssec' + (settings().useHk ? '' : ' faded') }, h('div', { class: 'label', text: locked ? 'Names locked during a match' : sp === 'rugby' ? 'Rugby names' : 'Names' }), h.apply(null, ['div', { class: 'hkgrid' }].concat(boxes)))];
     }, { sig: function () { return String(!!settings().useHk); } });
   }
   /* What New match starts with. It can still be changed there for each match. */
   function openDefaults() {
-    var df = Object.assign({}, settings().def), save = function () { setSettings({ def: Object.assign({}, df) }); };
-    var f = { competition: df.comp || '', has_et: !!df.et, has_pens: !!df.pens }, comp = compFields(f, function () { df.comp = f.competition; df.et = f.competition ? f.has_et : false; df.pens = f.competition ? f.has_pens : false; save(); if (!f.competition) comp.querySelectorAll('.switch').forEach(function (b) { b.checked = false; }); }, null);
+    var sp = settings().sport, df = Object.assign({}, own('def', sp)), save = function () { setOwn('def', Object.assign({}, df), sp); };
+    var f = { sport: sp, competition: df.comp || '', has_et: !!df.et, has_pens: !!df.pens }, comp = compFields(f, function () { df.comp = f.competition; df.et = f.competition ? f.has_et : false; df.pens = f.competition ? f.has_pens : false; save(); if (!f.competition) comp.querySelectorAll('.switch').forEach(function (b) { b.checked = false; }); }, null);
     comp.removeAttribute('style'); comp.className = 'nmcomp sdef';
     var c = credits(), may = groups.length && (!c || c.share);
     sPage('defaults', 'Match defaults', function () {
       var ids = (df.share || '').split(',').filter(groupById), none = df.share === 'none', nt = h('input', { type: 'checkbox', class: 'switch', checked: !!df.notes, onchange: function (e) { df.notes = e.target.checked; save(); } });
       function opt(text, on, pick) { return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { pick(); save(); sRedraw(); } }, h('span', { class: 'st', text: text }), h('span', { class: 'sv' }), on ? planTick() : null); }
-      return [h('section', { class: 'ssec' }, h('div', { class: 'label', text: 'Competition' }), comp),
+      return [h('section', { class: 'ssec' }, h('div', { class: 'label', text: sp === 'rugby' ? 'Rugby competition' : 'Competition' }), comp),
         may ? sSect.apply(null, ['Share logs', opt('Same as last match', !none && !ids.length, function () { df.share = ''; }), opt('Don\u2019t share', none, function () { df.share = 'none'; df.notes = false; })].concat(groups.map(function (g) {
           var on = ids.indexOf(g.id) >= 0; return opt(g.name, on, function () { df.share = (on ? ids.filter(function (x) { return x !== g.id; }) : ids.concat(g.id)).join(','); });
         }))) : null,
@@ -3523,9 +3578,9 @@
     });
   }
   /* Sends screenshots to the reader; resolves to {teams:[...]} or throws an Error whose message is a short code. */
-  async function fetchLineups(shots, session) {
+  async function fetchLineups(shots, session, sport) {
     var images = await Promise.all(shots.map(shrink));
-    var r = await sb.functions.invoke('read-lineup', { body: { images: images, type: 'image/jpeg', session: session || '' } });
+    var r = await sb.functions.invoke('read-lineup', { body: { images: images, type: 'image/jpeg', session: session || '', sport: sport || 'football' } });
     var out = r.data;
     if (r.error) { try { out = await r.error.context.json(); } catch (e) { out = { error: 'failed' }; } }
     if (out && out.error) throw new Error(out.error);
@@ -3573,20 +3628,20 @@
   async function loadLineups(m, getParsed, nameMode, cleanup, side) {
     ui.loading[m.id] = true; if (S.matchId === m.id) renderSides();
     try {
-      var lu = lineupsFromParsed(await getParsed());
+      var lu = lineupsFromParsed(await getParsed(), sportOf(m));
       if (!lu) toast('No players found'); else applyLineups(m, lu, nameMode, side);
     } catch (e) { toast(readErrorText(e)); }
     delete ui.loading[m.id]; if (cleanup) cleanup();
     if (S.matchId === m.id) renderAll();
   }
   /* Parsed reader output to the stored shape: [{name, formation, players:[{number,name,starter,position}]}] x2, or null if no players. */
-  function lineupsFromParsed(parsed) {
+  function lineupsFromParsed(parsed, sport) {
     if (!parsed || !parsed.teams || !parsed.teams.some(function (x) { return x.players && x.players.length; })) return null;
     return [0, 1].map(function (i) {
       var x = parsed.teams[i] || { players: [] };
       return { name: String(x.name || ''), formation: String(x.formation || ''), players: (x.players || []).filter(function (p) { return p && String(p.name || '').trim(); }).map(function (p) {
         var pos = String(p.position || '').toUpperCase(), st = p.starter !== false;
-        return { number: Number(p.number) || 0, name: String(p.name).trim(), starter: st, position: st && L.POSITIONS.indexOf(pos) >= 0 ? pos : '' };
+        return { number: Number(p.number) || 0, name: String(p.name).trim(), starter: st, position: !st ? '' : sport === 'rugby' ? L.posForNumber(Number(p.number)) : L.POSITIONS.indexOf(pos) >= 0 ? pos : '' };
       }) };
     });
   }
@@ -3634,7 +3689,7 @@
       if (!S.uid || e.metaKey || e.ctrlKey || overlayOpen()) return;
       var t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       /* 1-6 are always hotkeys, also while typing a name or description; only clip boxes and the filter take digits */
-      var digit = (e.code || '').match(/^(?:Digit|Numpad)([1-6])$/);
+      var digit = (e.code || '').match(match() && isRugby(match()) ? /^(?:Digit|Numpad)([1-7])$/ : /^(?:Digit|Numpad)([1-6])$/);
       /* Description takes digits once a name is in (the AP is clearly writing a log line); Name never does */
       var takesDigits = t && (t === $('search') || t === $('evs') || (t.classList && t.classList.contains('evs')) || (t === whatInp && whoInp.value.trim() !== ''));
       if (digit && match() && settings().useHk && !e.shiftKey && (e.altKey || !takesDigits)) { e.preventDefault(); runHotkey(digit[1]); return; }

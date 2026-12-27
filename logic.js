@@ -10,10 +10,20 @@
     { key: 'e2', label: 'Extra time 2', short: 'ET2', base: 105, cap: 120 },
     { key: 'p', label: 'Penalties', short: 'Pens', base: 120, cap: 120 }
   ];
+  /* Rugby union: 40 minute halves, 10 minutes each way in extra time. Everything else about the periods is the same. */
+  var RUGBY = 'rugby', RUGBY_MIN = { h1: [0, 40], h2: [40, 80], e1: [80, 90], e2: [90, 100], p: [100, 100] };
   /* What the minute column shows once a period has ended. */
   var BREAK = { h1: 'HT', h2: 'FT', e1: 'ET HT', e2: 'AET', p: 'Pens' };
   var END_LABEL = { h1: 'Half time', h2: 'Full time', e1: 'ET half time', e2: 'End of extra time' };
   var START_LABEL = { h1: 'Kick off', h2: '2nd half', e1: 'Extra time', e2: 'ET 2nd half', p: 'Penalties' };
+
+  /* Rugby positions follow from the shirt number, 1 to 15. */
+  var RUGBY_POS = ['LHP', 'HK', 'THP', 'LK', 'LK', 'BF', 'OF', 'N8', 'SH', 'FH', 'LW', 'IC', 'OC', 'RW', 'FB'];
+  var RUGBY_POSITIONS = RUGBY_POS.filter(function (x, i) { return RUGBY_POS.indexOf(x) === i; });
+  var RUGBY_NAMES = { LHP: 'Loosehead prop', HK: 'Hooker', THP: 'Tighthead prop', LK: 'Lock', BF: 'Blindside flanker', OF: 'Openside flanker', N8: 'Number 8', SH: 'Scrum-half', FH: 'Fly-half', LW: 'Left wing', IC: 'Inside centre', OC: 'Outside centre', RW: 'Right wing', FB: 'Full-back' };
+  function positionsOf(sport) { return sport === RUGBY ? RUGBY_POSITIONS : POSITIONS; }
+  function posForNumber(n) { return RUGBY_POS[n - 1] || ''; }
+  function startersOf(sport) { return sport === RUGBY ? 15 : 11; }
 
   var POSITIONS = ['GK', 'LB', 'LWB', 'CB', 'RB', 'RWB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
 
@@ -57,17 +67,27 @@
     return h * 3600 + m * 60 + sec + f / FPS;
   }
 
-  function periodDef(key) {
-    for (var i = 0; i < PERIODS.length; i++) if (PERIODS[i].key === key) return PERIODS[i];
+  function periodDef(key, sport) {
+    for (var i = 0; i < PERIODS.length; i++) if (PERIODS[i].key === key) {
+      var r = sport === RUGBY && RUGBY_MIN[key]; return r ? Object.assign({}, PERIODS[i], { base: r[0], cap: r[1] }) : PERIODS[i];
+    }
     return null;
   }
 
+  /* Seconds the match clock has stood still up to tc. off: [[from, to]], to is null while it is stopped. */
+  function gap(from, to) { return ((to - from + 43200) % 86400 + 86400) % 86400 - 43200; }
+  function stopped(off, tc) {
+    return (off || []).reduce(function (t, x) { var g = gap(x[0], tc); if (g <= 0) return t; return t + (x[1] == null ? g : Math.max(0, Math.min(g, gap(x[0], x[1])))); }, 0);
+  }
+  function isOff(p) { var o = p && p.off; return !!(o && o.length && o[o.length - 1][1] == null); }
+
   /* Match minute as a pundit says it: 45', 45+2', 90+4'. */
-  function minuteInfo(key, tc, ko) {
-    var p = periodDef(key);
+  function minuteInfo(key, tc, ko, sport, off) {
+    var p = periodDef(key, sport);
     if (!p || tc == null || ko == null) return { label: '-', value: null };
     var d = tc - ko;
     if (d < -3600) d += 86400;
+    d -= stopped(off, tc);
     if (d < 0) d = 0;
     var m = Math.floor(d / 60) + 1;
     var abs = p.base + m;
@@ -97,12 +117,12 @@
   }
 
   /* Timecode and match minute for a row logged at nowMs. */
-  function stampAt(periods, nowMs, offsetMin) {
+  function stampAt(periods, nowMs, offsetMin, sport) {
     periods = periods || {};
     var tc = todTC(nowMs, offsetMin), key = currentPeriodKey(periods);
     if (!key) return { tc: tc, period: null, minLabel: '-', minVal: null };
     if (key === 'p' || periods[key].ended) return { tc: tc, period: key, minLabel: BREAK[key], minVal: null };
-    var mi = minuteInfo(key, tc, periods[key].ko);
+    var mi = minuteInfo(key, tc, periods[key].ko, sport, periods[key].off);
     return { tc: tc, period: key, minLabel: mi.label, minVal: mi.value };
   }
 
@@ -115,7 +135,7 @@
     if (cur === 'p') return null;
     if (!periods[cur].ended) return { action: 'end', key: cur, label: END_LABEL[cur] };
     var after = { h1: 'h2', h2: opts.et ? 'e1' : opts.pens ? 'p' : null, e1: 'e2', e2: opts.pens ? 'p' : null }[cur];
-    return after ? { action: 'start', key: after, label: START_LABEL[after] } : null;
+    return after ? { action: 'start', key: after, label: after === 'p' && opts.sport === RUGBY ? 'Kicking comp' : START_LABEL[after] } : null;
   }
 
   /* Undo the last clock step: reopen an ended period, or remove the latest one. */
@@ -370,7 +390,15 @@
   var ROW_Y = { GK: 91, LB: 70, CB: 76, RB: 70, LWB: 56, RWB: 56, CDM: 58, CM: 45, CAM: 31, LW: 22, RW: 22, ST: 9 };
   var WIDE_X = { LB: 15, RB: 85, LWB: 14, RWB: 86, LW: 17, RW: 83, GK: 50 };
   var SPREAD = { 1: [50], 2: [36, 64], 3: [22, 50, 78], 4: [14, 38, 62, 86], 5: [12, 31, 50, 69, 88] };
-  function layout(starters) {
+  /* Rugby, attacking upwards: the pack in front, then the half-backs, centres, wings and full-back. */
+  var RUGBY_XY = { LHP: [22, 9], HK: [50, 9], THP: [78, 9], LK: [39, 20.5], BF: [16, 32], N8: [50, 34], OF: [84, 32], SH: [36, 46], FH: [59, 54], LW: [13, 76], IC: [35, 65], OC: [64, 70], RW: [87, 79], FB: [50, 89] };
+  function rugbyLayout(starters) {
+    var seen = {}, out = [];
+    starters.forEach(function (p) { var a = RUGBY_XY[p.position]; if (!a) return; var k = seen[p.position] = (seen[p.position] || 0) + 1; out.push({ player: p, x: p.position === 'LK' && k === 2 ? 61 : a[0] + (k > 1 && p.position !== 'LK' ? (a[0] > 60 ? -14 : 14) * (k - 1) : k > 2 ? 12 * (k - 2) : 0), y: a[1] + (k > 1 && p.position !== 'LK' || k > 2 ? 5 : 0) }); });
+    return out;
+  }
+  function layout(starters, sport) {
+    if (sport === RUGBY) return rugbyLayout(starters);
     var byPos = {}, out = [];
     starters.forEach(function (p) { if (p.position && ROW_Y[p.position] != null) (byPos[p.position] = byPos[p.position] || []).push(p); });
     Object.keys(byPos).forEach(function (pos) {
@@ -394,9 +422,12 @@
   };
   var POS_WORDS = /\b(good|great|excellent|brilliant|nice|clever|smart|strong|well|top|quality|sharp|goal|save|winner|assist)\b/;
   var NEG_WORDS = /\b(bad|poor|mistake|error|lost|loses|lose|miss|missed|misses|sloppy|weak|wrong|late|caught|beaten|own goal|card|foul|gift|turnover|switched off|ball watching)\b/;
-  function toneOf(text) {
+  var RUGBY_POS_WORDS = /\b(try|conversion|converted|penalty goal|drop goal|turnover won|wins? (the )?turnover|steals?|stolen|jackal|line ?break|clean break|breakdown win|offload|50.?22|dominant|penalty won|scrum won|lineout won|charge ?down|intercept(ion|s)?|good|great|excellent|brilliant|nice|clever|smart|strong|well|top|quality|sharp|winner|assist)\b/;
+  var RUGBY_NEG_WORDS = /\b(missed|miss|misses|knock.?on|forward pass|penalty conceded|conceded|turnover conceded|turnover lost|yellow|red card|card|sin.?bin|high tackle|bad|poor|mistake|error|lost|loses|lose|sloppy|weak|wrong|beaten|not straight|collapsed|offside|disallowed|held up)\b/;
+  function toneOf(text, sport) {
     var n = norm(text).trim();
     if (!n) return 'none';
+    if (sport === RUGBY) return /\btry.?saving\b/.test(n) ? 'pos' : RUGBY_NEG_WORDS.test(n) || /\b(not|no|never|fails?|failed)\b/.test(n) ? 'neg' : RUGBY_POS_WORDS.test(n) ? 'pos' : 'none';
     if (TONE[n]) return TONE[n];
     var neg = NEG_WORDS.test(n) || /\b(not|no|never|didn't|didnt|doesn't|doesnt|fails?|failed)\b/.test(n), pos = POS_WORDS.test(n);
     if (neg && (!/\b(good|great|excellent)\b/.test(n) || /\b(not|no|never|fails?|failed)\b/.test(n))) return 'neg';
@@ -416,7 +447,34 @@
     if (/^(goal|scores?|scored)\b/.test(n) || /\bgoal$/.test(n) && !/\b(near|chance|attempt|shot)\b/.test(n)) return 'goal';
     return null;
   }
-  function scoreOf(events, keys) {
+  /* Rugby points for a log line: {k, n} or null. The hotkey texts always count, whatever they have been renamed to. */
+  var RUGBY_NOT = /\b(no|not|miss|missed|misses|disallowed|ruled out|overturned|denied|held up|saved|saving|saver|attempts?|chance|assist|failed|fails?|wide|short|post|charged down|nearly|almost|line|tmo|check|review|conceded|won|awarded|to touch|option)\b/;
+  function pointsOf(text, keys) {
+    var n = norm(text).trim(); if (!n) return null;
+    if (keys) { if (keys.t && n === norm(keys.t).trim()) return { k: 'try', n: 5 }; if (keys.c && n === norm(keys.c).trim()) return { k: 'con', n: 2 }; if (keys.p && n === norm(keys.p).trim()) return { k: 'pen', n: 3 }; }
+    if (/^penalty try( awarded)?$/.test(n)) return { k: 'try', n: 7 };
+    /* a try can be described freely ("try after TMO check, wide left"), only these mean it was not one */
+    if (/^(try|scores?( a)? try|scored( a)? try)\b/.test(n) && !/\b(no|disallowed|ruled out|overturned|denied|held up|saved|saving|saver|attempts?|chance|assist|line|nearly|almost|not given)\b/.test(n)) return { k: 'try', n: /\bconverted\b/.test(n) ? 7 : 5 };
+    if (RUGBY_NOT.test(n)) return null;
+    if (/\bpenalty try\b/.test(n)) return { k: 'try', n: 7 };
+    if (/\bdrop.?goal\b/.test(n)) return { k: 'drop', n: 3 };
+    if (/\bpen(alty)?.?goal\b|\bpenalty (good|over|scored|kicked)\b/.test(n)) return { k: 'pen', n: 3 };
+    if (/^converted try\b|\btry\b.*\bconverted\b/.test(n) && !/unconverted/.test(n)) return { k: 'try', n: 7 };
+    if (/^(conversion|converted|converts)\b/.test(n) || /\bconversion$/.test(n)) return { k: 'con', n: 2 };
+    if (/^(try|scores?( a)? try|scored( a)? try)\b/.test(n) || /\btry$/.test(n)) return { k: 'try', n: 5 };
+    return null;
+  }
+  function rugbyScore(events, keys) {
+    var sc = { h: 0, a: 0, ph: 0, pa: 0, r: 1 };
+    (events || []).forEach(function (r) {
+      if (r.kind === 'marker' || (r.team !== 0 && r.team !== 1)) return;
+      var g = pointsOf(r.what, keys); if (!g) return;
+      if (r.period === 'p') { if (g.k !== 'try') sc[r.team ? 'pa' : 'ph']++; } else sc[r.team ? 'a' : 'h'] += g.n;
+    });
+    return sc;
+  }
+  function scoreOf(events, keys, sport) {
+    if (sport === RUGBY) return rugbyScore(events, keys);
     var sc = { h: 0, a: 0, ph: 0, pa: 0 };
     (events || []).forEach(function (r) {
       if (r.kind === 'marker' || (r.team !== 0 && r.team !== 1)) return;
@@ -430,11 +488,12 @@
   function scoreText(sc) {
     sc = sc || {};
     var t = (sc.h || 0) + '\u2013' + (sc.a || 0);
-    if (sc.ph || sc.pa) t += ' (' + (sc.ph || 0) + '\u2013' + (sc.pa || 0) + ' pens)';
+    if (sc.ph || sc.pa) t += ' (' + (sc.ph || 0) + '\u2013' + (sc.pa || 0) + (sc.r ? ' kicks)' : ' pens)');
     return t;
   }
 
   var api = {
+    positionsOf: positionsOf, posForNumber: posForNumber, startersOf: startersOf, RUGBY_NAMES: RUGBY_NAMES, pointsOf: pointsOf, isOff: isOff,
     isGoal: isGoal, scoreOf: scoreOf, scoreText: scoreText,
     toneOf: toneOf,
     POSITIONS: POSITIONS, BREAK: BREAK, todTC: todTC, nextStep: nextStep, undoStep: undoStep, statusLabel: statusLabel,
