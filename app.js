@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 256;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 257;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1096,7 +1096,7 @@
   /* ================= scan a paper log (iPhone, test site only for now) =================
      Photos are read one page at a time by the read-log function. Nothing is saved until Save on the check screen.
      Anything still unclear is kept in periods.scan.check {row id: {t: '20:22:3?', c: '112?', n: 1, d: 1}}; the photos stay on this phone until it is all checked. */
-  var SCAN = PHONE && document.documentElement.classList.contains('testsite'), MAX_PAGES = 8;
+  var SCAN = PHONE, MAX_PAGES = 8;
   var CLOCK = { KO: ['h1', 0], HT: ['h1', 1], '2H': ['h2', 0], FT: ['h2', 1], ET: ['e1', 0], ETHT: ['e1', 1], ET2: ['e2', 0], AET: ['e2', 1], P: ['p', 0] };
   function toCheck(m) { var c = m && m.periods && m.periods.scan && m.periods.scan.check; return c ? Object.keys(c).length : 0; }
   function scanDb(fn) {
@@ -1115,7 +1115,13 @@
     i.addEventListener('change', function () { var l = Array.prototype.filter.call(i.files || [], function (f) { return f && (!f.type || /^image\//.test(f.type)); }); i.remove(); if (l.length) got(l); });
     document.body.appendChild(i); i.click();
   }
-  function startScan() { if (!noScan()) pickPhotos(openScan); }
+  /* On the live site scanning only works for accounts with plans switched on, everyone else is told to come back. */
+  function startScan() {
+    if (!credits() && !document.documentElement.classList.contains('testsite')) {
+      openModal('Scan log', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'Still in development. Try again soon.' })), [h('button', { class: 'btn primary', text: 'Close', onclick: closeModal })]); return;
+    }
+    if (!noScan()) pickPhotos(openScan);
+  }
   /* A page as a JPEG no longer than 2000 px: the size that is sent, shown and kept. */
   function pageImg(file) {
     return new Promise(function (res, rej) {
