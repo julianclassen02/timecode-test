@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 288;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 289;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2967,7 +2967,7 @@
     var wrap = h('div', { class: 'hwrap' });
     wrap.appendChild(h('button', { class: 'newcard', onclick: openNewMatch },
       (function () { var s = h('span', { class: 'ncplus', 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 2v16M2 10h16"/></svg>'; return s; })(),
-      h('span', { class: 'nctext' }, h('span', { class: 'nct', text: 'New match' }), h('span', { class: 'ncs', text: 'Enter teams, competition and lineup screenshots' }))));
+      h('span', { class: 'nctext' }, h('span', { class: 'nct', text: 'Start logging' }), h('span', { class: 'ncs', text: 'Enter teams, competition and lineup screenshots' }))));
     if (SCAN) wrap.appendChild(scanBox());
 
     var all = S.matches.filter(function (m) { return !m.ended_at || ofSport(m); }).sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
@@ -3145,7 +3145,7 @@
   var RUGBY_PIC = '<div class="tuc tulu"><div class="tupitch"><i class="tuhalf"></i>' + [[1, 27, 9], [2, 50, 9], [3, 73, 9], [4, 38, 21], [5, 62, 21], [6, 17, 33], [8, 50, 34], [9, 37, 47], [10, 58, 56], [12, 36, 67], [13, 64, 71], [15, 50, 90]].map(function (x) { return '<span class="tup" style="left:' + x[1] + '%;top:' + x[2] + '%">' + x[0] + '</span>'; }).join('') + '<span class="tup" style="left:13%;top:78%">11</span><span class="tup tutgt" style="left:83%;top:28%">7<em class="tusub"></em></span><span class="tup" style="left:87%;top:81%">14</span></div>';
   /* rg: the rugby version */
   function tutPages(rg) { return [
-    { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>New match</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting ' + (rg ? 'XVs and replacements' : 'XIs and subs') + ' are imported in a few seconds. Choose <b>football</b> or <b>rugby union</b> in Settings.',
+    { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>Start logging</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting ' + (rg ? 'XVs and replacements' : 'XIs and subs') + ' are imported in a few seconds. Choose <b>football</b> or <b>rugby union</b> in Settings.',
       pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>' + (rg ? 'Leicester' : 'Brentford') + '</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>' + (rg ? 'Saracens' : 'Newcastle') + '</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
     { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. A session is counted once the match is <b>kicked off</b>, a scan for each <b>paper log</b> you scan. You can view what you have left in <b>Settings</b>.',
