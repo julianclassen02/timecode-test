@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 290;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 291;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1917,14 +1917,21 @@
     var b = h('button', { class: 'pdel', 'aria-label': label, title: label, onclick: function () { shutRows(row); ask(); } }); row.shut = back;
     if (!TOUCH) { b.textContent = '\u00d7'; row.appendChild(b); return; }
     b.appendChild(sIcon('trash')); row.classList.add('swipe'); row.appendChild(b); row.scrollLeft = 0;
-    row.ontouchstart = function () { swiped = row; };
+    row.ontouchstart = function () { swiped = row; if (row.sliding) stopSlide(row); };
     row.onscroll = function () { if (row === swiped && row.scrollLeft >= 12) shutRows(row); };  /* not a row that is only sliding back */
   }
-  /* Back at once, with a short slide drawn over it: the system's own smooth scrolling takes too long. */
+  /* Slides a row back in 0.2 s by moving its own scroll position. The system's smooth scrolling takes longer, and a slide drawn over a jump flickers on an iPhone.
+     Snapping is off meanwhile, or it would pull against it. A finger on the row takes over. */
   function slideShut(r) {
-    var x = r.scrollLeft; r.scrollLeft = 0; if (calm() || !r.animate) return;
-    Array.prototype.forEach.call(r.children, function (c) { c.animate([{ transform: 'translateX(' + -x + 'px)' }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); });
+    if (r.sliding) return; var x = r.scrollLeft, t0 = 0, run = r.sliding = {}; r.style.scrollSnapType = 'none';
+    (function step(now) {
+      if (r.sliding !== run) return; if (!t0 && now) t0 = now;
+      var t = calm() ? 1 : now ? Math.min(1, (now - t0) / 200) : 0;
+      if (now) r.scrollLeft = Math.round(x * Math.pow(1 - t, 2));
+      if (t < 1) requestAnimationFrame(step); else stopSlide(r);
+    })();
   }
+  function stopSlide(r) { r.sliding = null; r.style.scrollSnapType = ''; }
   function shutRows(but) {
     document.querySelectorAll('.prow.swipe,.prow.asking').forEach(function (r) {
       if (r === but) return;
