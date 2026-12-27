@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 253;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 254;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3080,12 +3080,12 @@
     })();
     return evLoading[id];
   }
-  /* iPhone: a log is a sheet that comes up from the bottom. It follows a finger pulling down on its top, or on the list when that is at its start, and closes when pulled far or flicked. */
+  /* iPhone and iPad: a log is a sheet that comes up from the bottom. It follows a finger pulling down on its top, or on the list when that is at its start, and closes when pulled far or flicked. */
   function sheet(m, list) {
     var sc = m.parentNode, from = null, drag = false, y = 0, trail = []; m.classList.add('sheet'); sc.classList.add('sheeted');
     m.ontouchstart = function (e) {
       var t = e.touches[0]; if (e.touches.length > 1) { if (drag) drop(false); from = null; return; }
-      from = { x: t.clientX, y: t.clientY, list: list.contains(e.target) }; drag = false; y = 0; trail = [[e.timeStamp, t.clientY]];
+      if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { from = null; return; } from = { x: t.clientX, y: t.clientY, list: list.contains(e.target) }; drag = false; y = 0; trail = [[e.timeStamp, t.clientY]];
     };
     var move = function (e) {
       if (!from || e.touches.length > 1) return; var t = e.touches[0], dy = t.clientY - from.y, dx = t.clientX - from.x;
@@ -3098,8 +3098,8 @@
       m.style.transform = 'translateY(' + y + 'px)'; sc.style.background = 'rgba(0,0,0,' + (.667 * (1 - Math.min(1, y / m.offsetHeight))).toFixed(3) + ')';
     };
     function drop(shut) {
-      drag = false; from = null; m.style.transition = sc.style.transition = ''; m.style.transform = '';  /* the CSS slide takes over from where the finger left it */
-      if (shut) closeModal(); else sc.style.background = '';
+      drag = false; from = null; m.style.transition = sc.style.transition = ''; m.style.transform = sc.style.background = '';  /* the CSS slide takes over from where the finger left it */
+      if (shut) closeModal();
     }
     m.ontouchend = function (e) {
       if (!drag) { from = null; return; }
@@ -3114,7 +3114,7 @@
     var body = h('div', { class: 'sum' }), painted = false, shown = '';
     setTimeout(function () { if (!painted && (summaryOpen || stacked)) body.appendChild(h('div', { class: 'blank', text: 'Loading\u2026' })); }, 400);
     openModal(x.home + ' ' + L.scoreText(x.score) + ' ' + x.away, body);
-    var m = $('modal'); m.className = 'modal big sumodal'; summaryOpen = true; if (PHONE) sheet(m, body);
+    var m = $('modal'); m.className = 'modal big sumodal'; summaryOpen = true; if (TOUCH) sheet(m, body);
     [0, 1].forEach(function (i) { var c = ctColor(teamCt(x, i)); m.style.setProperty(i ? '--away' : '--home', c); m.style.setProperty(i ? '--away-ink' : '--home-ink', inkFor(c)); });
     var xb = m.querySelector('.mh button'); xb.textContent = '\u00d7'; xb.className = 'btn quiet xbtn'; xb.setAttribute('aria-label', 'Close');
     xb.addEventListener('click', function () { summaryOpen = false; });
