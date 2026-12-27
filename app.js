@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 243;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 244;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -243,6 +243,9 @@
   /* ================= auth ================= */
   /* Set in the page head: tablets log in full, phones only look at past matches, share and manage groups. */
   var TOUCH = document.documentElement.classList.contains('touch'), PHONE = document.documentElement.classList.contains('phone');
+  var keyFit = function () {};
+  /* Ready to type at once with a real keyboard. On a touch screen that would bring the keyboard up unasked, so the field waits for a tap. */
+  function ready(el, all) { if (TOUCH || !el) return; el.focus({ preventScroll: true }); if (all) el.select(); }
   if (TOUCH) (function () {
     var root = document.documentElement, v = window.visualViewport, full = {}, nudged = 0;
     /* iPhone home-screen app: after its browser sheet or the keyboard closes, iOS can keep reporting the shorter screen. The tallest height seen at this width is the real one. */
@@ -256,13 +259,55 @@
       if (x >= (full[w] || 0)) return full[w] = x;
       nudge(); return full[w];
     }
+    var wide = window.innerWidth;
+    function field() { var a = document.activeElement; return a && /INPUT|TEXTAREA/.test(a.tagName) && !/checkbox|radio|range|date|button/.test(a.type) ? a : null; }
+    function boxOf(a) { return a && (a.closest('.scrim>*') || a.closest('#auth>*')); }
     function fit() {
       root.classList.toggle('narrow', window.innerWidth < 960);
       if (!v || v.scale > 1.05) return;
-      root.style.setProperty('--vvh', Math.round(real(v.height)) + 'px');  /* what the on-screen keyboard leaves free */
+      var a = field(), inBox = boxOf(a), turned = wide !== window.innerWidth; wide = window.innerWidth;
       if (window.scrollY) window.scrollTo(0, 0);
-      var a = document.activeElement; if (a && /INPUT|TEXTAREA/.test(a.tagName) && a.closest('.scrim')) a.scrollIntoView({ block: 'nearest' });
+      if (inBox && turned) { a.blur(); inBox = null; }
+      if (!inBox) root.style.setProperty('--vvh', Math.round(real(v.height)) + 'px');  /* what the on-screen keyboard leaves free, for the log screen */
+      lift();
     }
+    /* A keyboard never changes the size of a pop-up. The pop-up moves up just far enough to show the field, together with the keyboard, and back down after it. */
+    var up = 0, moved = [], pad = null, guess = 0;
+    function kbHeight() { var n = 0; try { n = Number(localStorage.getItem('ml:kb:' + wide)); } catch (e) {} return n || Math.round(window.innerHeight * .5); }
+    function shown(b) { return parseFloat((getComputedStyle(b).translate || '').split(' ')[1]) || 0; }
+    function put(boxes, y) {
+      boxes = boxes.concat(moved.filter(function (b) { return boxes.indexOf(b) < 0; }));
+      var from = boxes.map(function (b) { var t = shown(b); if (b._up) b._up.cancel(); b.style.translate = y ? '0 ' + -y + 'px' : ''; return t; });
+      moved = y ? boxes : []; up = y;
+      /* the new place counts at once, so iOS finds the field in view and does not move the page itself; the eye gets a slide */
+      if (!calm()) requestAnimationFrame(function () { if (up === y) boxes.forEach(function (b, i) { if (b.animate && b.isConnected && Math.abs(from[i] + y) > 1) b._up = b.animate([{ translate: '0 ' + from[i] + 'px' }, { translate: '0 ' + -y + 'px' }], { duration: 280, easing: 'cubic-bezier(.2,.7,.3,1)' }); }); });
+    }
+    function unpad() { if (!pad) return; pad.el.style.paddingBottom = pad.was; pad.box.style.height = pad.h; pad.held.forEach(function (x) { x[0].style.minHeight = x[1]; }); pad = null; }
+    function lift() {
+      var a = field(), box = boxOf(a); if (!v || v.scale > 1.05) return;
+      if (!box) { if (up) put([], 0); unpad(); return; }
+      var full = parseFloat(root.style.getPropertyValue('--vvh')) || window.innerHeight, open = full - v.height > 150;
+      if (open) { guess = 0; try { localStorage.setItem('ml:kb:' + wide, Math.round(full - v.height)); } catch (e) {} }
+      var end = v.offsetTop + (!open && Date.now() < guess ? full - kbHeight() : v.height);
+      /* where things are without the slide that may still be running */
+      var now = moved.indexOf(box) >= 0 ? up : 0, late = shown(box) + now, r = a.getBoundingClientRect(), sc = a.parentNode;
+      var need = Math.ceil(r.bottom - late + now + 16 - end), max = box.getBoundingClientRect().top - late + now - 8;
+      while (sc && sc !== box.parentNode && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentNode;
+      if (sc === box.parentNode) sc = null;
+      var y = Math.max(0, sc ? Math.min(need, Math.max(0, max)) : need > max ? Math.max(max, need - 12) : need), rest = need - y;
+      if (y !== now) put(box.id === 'modal' && $('settingsScrim').classList.contains('paged') ? [box, $('settings')] : [box], y);
+      if (sc && rest > 0) {  /* the title stays on screen: the rest of the way the contents scroll */
+        if (!pad || pad.el !== sc) { unpad(); pad = { el: sc, was: sc.style.paddingBottom, box: box, h: box.style.height, held: [] }; box.style.height = box.offsetHeight + 'px'; for (var q = a; q !== sc; q = q.parentNode) pad.held.push([q, q.style.minHeight, q.offsetHeight]); pad.held.forEach(function (x) { x[0].style.minHeight = x[2] + 'px'; }); }
+        var to = sc.scrollTop + rest, more = function (n) { sc.style.paddingBottom = parseFloat(getComputedStyle(sc).paddingBottom) + n + 'px'; };
+        for (var k = 0; k < 3 && sc.scrollHeight - sc.clientHeight < to; k++) more(to - sc.scrollHeight + sc.clientHeight);
+        sc.scrollTop = to;
+      }
+    }
+    keyFit = lift;
+    document.addEventListener('focusin', function () { if (!field()) return; guess = PHONE ? Date.now() + 700 : 0; lift(); if (guess) setTimeout(lift, 750); });
+    document.addEventListener('focusout', function () { setTimeout(lift, 60); });
+    /* the return key puts the keyboard away where it has nothing else to do */
+    document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.defaultPrevented && e.target.tagName === 'INPUT' && !e.target.form && e.target.closest('.scrim')) e.target.blur(); });
     fit(); window.addEventListener('resize', fit);
     var later = function () { if (!document.hidden) [0, 350, 1000].forEach(function (t) { setTimeout(fit, t); }); };
     document.addEventListener('visibilitychange', later); window.addEventListener('pageshow', later); window.addEventListener('focus', later); if (v) { v.addEventListener('resize', fit); v.addEventListener('scroll', fit); }
@@ -404,11 +449,11 @@
     await signOut();
   }
   async function onSession(session) {
-    if (session && resetting) { authMode = 'reset'; $('app').hidden = true; $('auth').hidden = false; renderAuth(); $('aPass').focus(); return; }
+    if (session && resetting) { authMode = 'reset'; $('app').hidden = true; $('auth').hidden = false; renderAuth(); ready($('aPass')); return; }
     if (session && S.uid === session.user.id) S.email = session.user.email || S.email;
     if (linkMsg) { var said = linkMsg; linkMsg = ''; if (session || /^Confirmed/.test(said)) toast(session ? said.split('. Try')[0] : said); else setTimeout(function () { $('authErr').textContent = said; }, 0); }
     if (!session) {
-      S.uid = null; document.title = 'Timecode'; $('app').hidden = true; $('auth').hidden = false; renderAuth(); $(authMode === 'up' ? 'aFirst' : 'aEmail').focus();
+      S.uid = null; document.title = 'Timecode'; $('app').hidden = true; $('auth').hidden = false; renderAuth(); ready($(authMode === 'up' ? 'aFirst' : 'aEmail'));
       return;
     }
     if (S.uid === session.user.id) return;
@@ -451,15 +496,12 @@
       var v = inps.map(function (i) { return i.type === 'email' ? i.value.trim().toLowerCase() : i.value; }), at = inps[0];
       go.disabled = true;
       try { err.textContent = await run(v) || ''; } catch (x) { err.textContent = authWhy(x); }
-      go.disabled = false; if (err.textContent && at.isConnected) at.focus();
+      go.disabled = false; if (err.textContent && at.isConnected) ready(at);
     } } );
     [].concat(note || []).forEach(function (t) { body.appendChild(h('p', { text: t })); });
     fields.forEach(function (f, i) { body.appendChild(h('div', null, h('div', { class: 'label' }, h('label', { for: f[0], text: f[1] })), inps[i])); });
     body.appendChild(err);
-    openPage(title, body, [go], back || openAccount); inps[0].focus({ preventScroll: true });
-    /* a phone keyboard makes the window shorter: keep the field in view above it */
-    var see = function () { if (!body.isConnected) { if (window.visualViewport) visualViewport.removeEventListener('resize', see); return; } setTimeout(function () { var a = document.activeElement; if (a && body.contains(a)) body.scrollTop = Math.max(0, a.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 16 - body.clientHeight); }, 60); };
-    if (window.visualViewport) visualViewport.addEventListener('resize', see);
+    openPage(title, body, [go], back || openAccount); ready(inps[0]);
   }
   async function wrongPass(p) {
     if (!p) return 'Enter your password.';
@@ -1010,7 +1052,7 @@
     win.ondragover = function (e) { e.preventDefault(); zone.classList.add('over'); };
     win.ondragleave = function (e) { if (!win.contains(e.relatedTarget)) zone.classList.remove('over'); };
     win.ondrop = function (e) { e.preventDefault(); zone.classList.remove('over'); addShots(e.dataTransfer.files); };
-    hm.focus();
+    ready(hm);
   }
   /* ================= scan a paper log (iPhone, test site only for now) =================
      Photos are read one page at a time by the read-log function. Nothing is saved until Save on the check screen.
@@ -1299,10 +1341,10 @@
   function adminBox(on, change) { return h('label', { class: 'gadm' }, h('input', { type: 'checkbox', class: 'switch', checked: on, onchange: function (e) { change(e.target.checked, e.target); } }), 'Make everyone an admin'); }
   function linkUrl(t) { return location.origin + location.pathname.replace(/index\.html$/, '') + '#group=' + t; }
   async function copyLink(t, said) { try { await navigator.clipboard.writeText(linkUrl(t)); toast(said || 'Link copied'); } catch (e) { toast('Press Copy to copy the link'); } }
-  function linkBtn(go) { return h('button', { class: 'btn', text: 'Link', title: 'Create an invite link', onclick: function (e) { go(e.currentTarget); } }); }
+  function linkBtn(go) { return h('button', { class: 'btn', text: 'Invite link', title: 'Create an invite link', onclick: function (e) { go(e.currentTarget); } }); }
   var GROUP_MAX = 50;
   function emailLine(word, done, max) {
-    var mail = h('input', { type: 'email', placeholder: 'Email address' + (max ? ' (max ' + max + ' users)' : ''), 'aria-label': 'Email address', autocomplete: 'off', spellcheck: 'false' });
+    var mail = h('input', { type: 'email', placeholder: max ? 'Add email address (max ' + max + ' users)' : 'Email address', 'aria-label': 'Email address', autocomplete: 'off', spellcheck: 'false' });
     var ok = function () { return /^\S+@\S+\.\S+$/.test(mail.value.trim()); }, b = h('button', { class: 'btn', text: word, disabled: true, onclick: function () { done(mail.value.trim().toLowerCase(), b); } });
     mail.addEventListener('input', function () { b.disabled = !ok(); });
     mail.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (!b.disabled) done(mail.value.trim().toLowerCase(), b); } });
@@ -1387,7 +1429,7 @@
     var line = emailLine('Invite', async function (to, b) {
       b.disabled = true; var r = await groupCall('invite_to_group', { gid: id, mail: to });
       if (!r.ok) { b.disabled = false; toast(/already_member/.test(r.why) ? 'They are already in this group' : /bad_email/.test(r.why) ? 'Check the email address' : /full/.test(r.why) ? 'This group is full' : /not_admin/.test(r.why) ? 'You are no longer an admin of this group' : 'Could not send the invite. Check your connection.'); return; }
-      mailInvites(id); await fetchGroups(); openGroup(id); toast('Invited ' + to); var again = $('modal').querySelector('input[type=email]'); if (again) again.focus();
+      mailInvites(id); await fetchGroups(); openGroup(id); toast('Invited ' + to); var again = $('modal').querySelector('input[type=email]'); ready(again);
     }, GROUP_MAX);
     line.appendChild(linkBtn(async function (b) {
       if (g.link) { copyLink(g.link); return; }
@@ -1775,7 +1817,7 @@
       h('div', { class: 'sylap' }, h('span', { text: TOUCH ? 'This iPad' : 'This laptop' }), h('b', { id: 'syLap' })),
       fix ? h('label', { class: 'gadm' }, fix, h('span', { text: 'Also correct the ' + (rows === 1 ? 'row' : rows + ' rows') + ' already logged' })) : null);
     openModal('Sync timecode', body, [h('button', { class: 'btn', text: 'Cancel', onclick: closeModal })]);
-    $('modal').classList.add('symodal'); $('modal').style.width = 'min(440px,calc(100% - 32px))'; tickSync(); inp.focus(); inp.select();
+    $('modal').classList.add('symodal'); $('modal').style.width = 'min(440px,calc(100% - 32px))'; tickSync(); ready(inp, true);
   }
   function tickSync() { var e = $('syLap'); if (e) e.textContent = L.fmtTC(L.todTC(Date.now(), 0)).slice(0, 8); }
   function applySync(off, all) {
@@ -2221,7 +2263,7 @@
       h('div', { class: 'mb pedit' }, h('div', { class: 'pe-no' }, h('div', { class: 'label', text: 'Number' }), no), h('div', { class: 'pe-nm' }, h('div', { class: 'label', text: 'Name' }), nm), posSel ? h('div', { class: 'pe-pos' }, h('div', { class: 'label', text: 'Position' }), posSel) : null),
       [(m.lineups[ti].subs || []).some(function (x) { return x.off === p.number || x.on === p.number; }) ? h('button', { class: 'btn quiet', style: 'margin-right:auto', text: 'Undo substitution', onclick: function () { var rs = m.lineups[ti].subs.filter(function (x) { return x.off === p.number || x.on === p.number; }), r = rs[rs.length - 1]; closeModal(); undoSub(ti, 0, r.off, r.on); } }) : null, h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Save', onclick: save })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
-    setTimeout(function () { nm.focus(); nm.select(); }, 0);
+    setTimeout(function () { ready(nm, true); }, 0);
   }
 
   /* A player the screenshot missed, or a whole team typed in by hand. */
@@ -2251,7 +2293,7 @@
       h('div', { class: 'pe-no' }, h('div', { class: 'label', text: 'Number' }), no), h('div', { class: 'pe-nm' }, h('div', { class: 'label', text: 'Name' }), nm),
       h('div', { class: 'pe-two' }, h('div', { class: 'pside', role: 'group', 'aria-label': 'Starting or bench' }, on, off), pos)),
       [h('button', { class: 'btn', text: 'Add another', onclick: function () { add(true); } }), h('button', { class: 'btn primary', text: 'Add', onclick: function () { add(false); } })]);
-    $('modal').style.width = 'min(420px,calc(100% - 32px))'; no.focus();
+    $('modal').style.width = 'min(420px,calc(100% - 32px))'; ready(no);
   }
 
   /* ================= substitutions: drag a bench player onto a starter ================= */
@@ -2909,6 +2951,7 @@
     pageDepth = depth;
   }
   function toSettings() {
+    setTimeout(keyFit, 0);
     $('modalScrim').hidden = true; $('modalScrim').classList.add('cut'); $('settingsScrim').classList.remove('under', 'paged'); pageDepth = 0;
     Array.prototype.forEach.call($('settings').children, function (c) { slideIn(c.classList.contains('mh') ? c.firstChild : c, -10); });
   }
@@ -2927,10 +2970,11 @@
     m.appendChild(h('div', { class: 'mh' }, h('h2', { text: title }), h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: closeModal })));
     m.appendChild(body);
     if (footer) { var f = h('div', { class: 'mf' }); footer.forEach(function (b) { if (b) f.appendChild(b); }); m.appendChild(f); }
-    $('modalScrim').hidden = false;
+    $('modalScrim').hidden = false; setTimeout(keyFit, 0);
   }
   var tutAfter = false;
   function closeModal() {
+    setTimeout(keyFit, 0);
     var page = $('modal').classList.contains('page'), set = !$('settingsScrim').hidden; $('modalScrim').hidden = true; summaryOpen = false; pageDepth = 0;
     /* closing a page closes Settings with it; after any other pop-up Settings is there again */
     if (set && page) { $('modalScrim').classList.remove('cut'); closeSettings(); } else if (set) $('settingsScrim').classList.remove('under', 'paged');
@@ -3247,7 +3291,7 @@
     if (document.documentElement.classList.contains('testsite')) document.body.dataset.test = 'Test: version ' + (APP_VERSION / 10).toFixed(1);
     $('tcSync').appendChild(syncIcon()); $('tcSync').addEventListener('click', openSync);
     $('authForm').addEventListener('submit', submitAuth);
-    $('aForgot').addEventListener('click', function () { authMode = 'forgot'; $('authErr').textContent = ''; renderAuth(); $('aEmail').focus(); });
+    $('aForgot').addEventListener('click', function () { authMode = 'forgot'; $('authErr').textContent = ''; renderAuth(); ready($('aEmail')); });
     /* press and hold the eye to see the password; letting go hides it again */
     (function () {
       var eye = $('pwEye'), p = $('aPass');
