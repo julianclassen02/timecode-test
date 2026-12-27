@@ -750,7 +750,7 @@ body.dragsub .pp.sbd{opacity:.4}
 .pdel{position:absolute;right:10px;top:50%;width:28px;height:28px;margin-top:-14px;border-radius:6px;color:var(--faint);font-size:18px;line-height:1;opacity:0;transition:opacity .12s}.prow:hover .pdel,.pdel:focus-visible{opacity:1}.pdel:hover{color:var(--bad);background:var(--hov)}
 .touch .pmain{padding:12px 15px 11px}.prow.swipe{display:flex;overflow:auto hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}.prow.swipe::-webkit-scrollbar{display:none}.swipe>.pmain{flex:0 0 100%;scroll-snap-align:start}.swipe>.pdel{position:static;flex:0 0 78px;width:78px;height:auto;margin:0;border-radius:0;opacity:1;display:grid;place-items:center;background:var(--del);color:#fff;scroll-snap-align:end}.swipe>.pdel .si{color:#fff}
 .touch .prow+.prow::before{left:0}.swipe::before{display:none}.prow+.prow.swipe>.pmain,.prow.swipe+.prow>.pmain{box-shadow:inset 0 1px var(--line)}
-.phone .pmain{grid-template-columns:36px minmax(0,1fr);column-gap:14px;padding:11px 15px}.pday{display:grid;text-align:center;font-size:12.5px;line-height:1.25;color:var(--muted)}.pday b{font-size:17px;font-weight:600;color:var(--text)}.pstack{display:grid;gap:4px;min-width:0;padding-left:14px;border-left:1px solid var(--line)}.pstack>span:not(.pmore){display:flex;align-items:center;gap:10px;font-size:16px;min-width:0}.pstack .ptn{flex:1}.pstack b{font:600 16px var(--mono)}.pstack .lo{color:var(--muted)}.pstack .lo b{font-weight:500}.phone .pmore{gap:10px}
+.phone .pmain{grid-template-columns:36px minmax(0,1fr);column-gap:14px;padding:11px 15px}.pday{display:grid;text-align:center;font-size:12.5px;line-height:1.25;color:var(--muted)}.pday b{font-size:17px;font-weight:600;color:var(--text)}.pstack{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 12px;min-width:0;padding-left:14px;border-left:1px solid var(--line)}.pnm{display:flex;align-items:center;gap:10px;min-width:0;font-size:16px}.pstack .r0{grid-row:1}.pstack .r1{grid-row:2}.pstack>b{grid-column:3;font:600 16px var(--mono);text-align:right}.pwho{grid-column:2;grid-row:1/3;max-width:88px;font-size:13px;line-height:1.3;text-align:right;color:var(--muted)}.pwho .pbyn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}.pstack .lo{color:var(--muted)}.pstack b.lo{font-weight:500}
 .prow.asking{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-height:66px;padding:6px 15px}.phone .prow.asking{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 15px}.phone .prow.asking .pqb{justify-self:end}
 /* the tutorial on an iPhone: its pictures are drawn for a wide window and shown smaller */
 .phone .tupic{height:200px;padding:0;display:flex;align-items:center;justify-content:center}.phone .tupic>.tuc{flex:none;width:530px;zoom:.61}.phone .tupic>.tulu{width:auto;zoom:.8}.phone .tupic>.tunm,.phone .tupic>.tugp{width:470px;zoom:.68}.phone .tubody{min-height:224px}.phone .tufoot{grid-template-columns:auto 1fr auto;gap:12px}.phone .tudots{justify-self:center;gap:5px}.phone .tudot.on{width:14px}
@@ -869,8 +869,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798404025"></script>
-<script src="logic.js?v=1798404025"></script>
-<script src="app.js?v=1798404025"></script>
+<script src="config.js?v=1798404225"></script>
+<script src="logic.js?v=1798404225"></script>
+<script src="app.js?v=1798404225"></script>
 </body>
 </html>

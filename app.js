@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 267;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 268;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1818,7 +1818,7 @@
       var row = h('div', { class: 'prow' }), my = m.mine && homeTab !== '@me' ? S.matches.filter(function (y) { return y.id === m.id; })[0] : null, own = SCAN && my && toCheck(my) ? my : null, gid = homeTab; card.appendChild(row);
       function plain() {
         row.textContent = ''; row.classList.remove('asking', 'swipe');
-        row.appendChild(h.apply(null, ['button', { class: 'pmain', title: 'View log', onclick: function () { if (own) reopenCheck(own); else openSummary(m); }, onpointerenter: pre, onfocus: pre }].concat(matchMain(m, m.mine ? 'You' : m.by, own ? 'To check' : ''))));
+        row.appendChild(h.apply(null, ['button', { class: 'pmain', title: 'View log', onclick: function () { if (own) reopenCheck(own); else openSummary(m); }, onpointerenter: pre, onfocus: pre }].concat(matchMain(m, m.mine ? (((S.profile && S.profile.display_name) || '').trim().split(' ')[0] + ' (you)').trim() : m.by, own ? 'To check' : ''))));
         if (homeTab === '@me') rowDel(row, 'Remove from my list', ask); else if (my) rowDel(row, 'Remove from group', askGroup);
       }
       /* only your own logs: it leaves this group and stays in your Past matches */
@@ -1845,9 +1845,11 @@
   function matchMain(m, by, tag, icons) {
     function dot(i) { return h('i', { class: 'pdot', style: 'background:' + ctColor(teamCt(m, i)) }); }
     var d = new Date(m.created_at), ok = !isNaN(d), sc = m.score || {}, g = [Number(sc.h) || 0, Number(sc.a) || 0], pk = sc.ph || sc.pa ? [sc.ph || 0, sc.pa || 0] : null, w = pk && g[0] === g[1] ? pk : g, more = [by ? h('span', { class: 'pbyn', title: 'Logged by ' + m.by, text: by }) : null, tag ? h('span', { class: 'tochk', text: tag }) : null];
+    function lo(i) { return w[i] < w[1 - i] ? ' lo' : ''; }
+    function name(i, t) { return h('span', { class: 'pnm r' + i + lo(i) }, dot(i), h('span', { class: 'ptn', text: t })); }
+    function goals(i) { return h('b', { class: 'r' + i + lo(i), text: (pk ? '(' + pk[i] + ') ' : '') + g[i] }); }
     if (PHONE) return [h('span', { class: 'pday' }, h('b', { text: ok ? String(d.getDate()) : '' }), ok ? d.toLocaleDateString('en-GB', { month: 'short' }) : ''),
-      h('span', { class: 'pstack' }, h('span', { class: w[0] < w[1] ? 'lo' : '' }, dot(0), h('span', { class: 'ptn', text: m.home }), h('b', { text: (pk ? '(' + pk[0] + ') ' : '') + g[0] })), h('span', { class: w[1] < w[0] ? 'lo' : '' }, dot(1), h('span', { class: 'ptn', text: m.away }), h('b', { text: (pk ? '(' + pk[1] + ') ' : '') + g[1] })),
-        by || tag ? h('span', { class: 'pmore' }, more[0], more[1]) : null)];
+      h('span', { class: 'pstack' }, name(0, m.home), name(1, m.away), by || tag ? h('span', { class: 'pwho' }, tag ? more[1] : more[0]) : null, goals(0), goals(1))];
     return [h('span', { class: 'pteam ph' }, dot(0), h('span', { class: 'ptn', text: m.home })), h('b', { class: 'pscore', text: g.join('\u2013') }), h('span', { class: 'pteam pa' }, h('span', { class: 'ptn', text: m.away }), dot(1)),
       h('span', { class: 'pmore' }, h('span', { text: [ok ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '', m.competition || '', pk ? pk.join('\u2013') + ' pens' : ''].filter(Boolean).join(' \u00b7 ') + (by ? ' \u00b7' : '') }), more[0], more[1], icons || null)];
   }
