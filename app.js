@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 270;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 271;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -228,7 +228,7 @@
         if (res.error && /active_elsewhere|no_sessions/.test(res.error.message || '')) {
           /* nothing is thrown away: the logs wait on this laptop until the other match is ended or a pack is bought */
           setSync(true); retryT = setTimeout(flush, 15000);
-          if (!overlayOpen() && Date.now() - blockedAt > 60000) { blockedAt = Date.now(); if (/no_sessions/.test(res.error.message)) openPlans('No sessions left this month'); else openGuard(flush); }
+          if (!overlayOpen() && Date.now() - blockedAt > 60000) { blockedAt = Date.now(); if (/no_sessions/.test(res.error.message)) { fetchUsage(); noSessions(); } else openGuard(flush); }
           return;
         }
         if (res.error) {
@@ -680,9 +680,11 @@
   /* ================= matches ================= */
   function usageKey() { return 'ml:usage:' + S.uid; }
   function readUsageCache() { try { return JSON.parse(localStorage.getItem(usageKey())); } catch (e) { return null; } }
+  function withSessions(a, n) { n = n || readUsageCache() || {}; return Object.assign(a, { used: n.used, limit: n.limit, resets: n.resets }); }
   async function fetchUsage() {
     try {
-      var r = await sb.functions.invoke('admin-stats', { body: {} });
+      var both = await Promise.all([sb.functions.invoke('admin-stats', { body: {} }), sb.rpc('my_sessions')]), r = both[0], n = both[1] && !both[1].error && both[1].data;
+      if (r && r.data && r.data.ok) withSessions(r.data, n);  /* sessions: matches kicked off this month, the same for every account */
       if (r && !r.error && r.data && r.data.ok) { var was = (readUsageCache() || {}).admin; try { localStorage.setItem(usageKey(), JSON.stringify(r.data)); } catch (e) {} document.querySelectorAll('.scanb').forEach(function (b) { b.classList.toggle('locked', noScans()); }); if (was !== r.data.admin) { if (!match()) renderHome(); document.title = tabTitle(); } sRedraw(); return r.data; }
     } catch (e) { /* offline */ }
     return null;
@@ -822,15 +824,20 @@
     { id: 'pro', name: 'Pro', price: 39, n: '25', has: ['Everything in Basic', 'Share logs and create groups', '5 paper log scans a month'] },
     { id: 'team', name: 'Team', price: 249, from: true, n: 'Unlimited', has: ['Everything in Pro', '5 people, \u00a345 for each extra', '30 paper log scans a month', 'Pay by invoice'] }];
   function credits() { return (readUsageCache() || {}).credits || null; }
+  function sessLeft(a) { a = a || readUsageCache(); return !a || a.limit == null || a.used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.limit - a.used); }
+  function noSessions() {
+    if (credits()) { openPlans('No sessions left this month'); return; }
+    var a = readUsageCache() || {}; openModal('No sessions left this month', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'You have used your ' + (a.limit || '') + ' sessions. They reset ' + resetIn(a.resets) + '.' })), [h('button', { class: 'btn primary', text: 'Close', onclick: closeModal })]);
+    $('modal').style.width = 'min(420px,calc(100% - 32px))';
+  }
   function planOf(id) { return PLANS.filter(function (p) { return p.id === id; })[0] || PLANS[0]; }
   /* What a plan does not include opens the plans page instead. Returns true if it did. */
   function noScans() { var c = credits(); return !!c && !c.scans; }
   function noShare() { var c = credits(); if (!c || c.share) return false; openPlans('Share logs with Pro', null, 'pro'); return true; }
   function noScan() {
-    var c = credits(); if (!c) return false;
+    var c = credits(); if (sessLeft() === 0) { noSessions(); return true; } if (!c) return false;
     if (!c.scans) { openPlans('Scan paper logs with Pro', null, 'pro'); return true; }
     if (!c.scans_left) { toast('No scans left this month. Resets ' + resetIn(c.resets) + '.'); return true; }
-    if (!c.left) { openPlans('No sessions left this month'); return true; }
     return false;
   }
   function planTick() { var e = h('span', { class: 'ptick', 'aria-hidden': 'true' }); e.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>'; return e; }
@@ -910,7 +917,7 @@
   }
   function openUsage() {
     sPage('plan', 'Usage', function () {
-      var a = readUsageCache(); if (!a) return []; var left = Math.max(0, a.limit - a.used);
+      var a = readUsageCache(), left = sessLeft(a); if (left == null) return [];
       return [sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', a.resets, usedPc(left, a.limit))];
     }, { sig: function () { var a = readUsageCache() || {}; return a.limit + '/' + a.used + '/' + a.resets; } });
   }
@@ -1046,8 +1053,8 @@
     return h('div', { class: 'nmteam' }, sw, inp, pop);
   }
   function openNewMatch() {
-    var cr = credits(); if (cr && cr.left <= 0) { openPlans('No sessions left this month'); return; }
-    if (cr) otherLive().then(function (o) { if (o) openGuard(openNewMatch); });
+    if (sessLeft() === 0) { noSessions(); fetchUsage(); return; }
+    if (credits()) otherLive().then(function (o) { if (o) openGuard(openNewMatch); });
     var df = settings().def, d = { id: uuid(), competition: df.comp || '', has_et: !!df.et, has_pens: !!df.pens, ct: DEF_CT.slice(), shots: [], read: { status: 'idle' } };
     var hm = h('input', { id: 'nmHome', placeholder: 'Home team', autocomplete: 'off' });
     var aw = h('input', { id: 'nmAway', placeholder: 'Away team', autocomplete: 'off' });
@@ -1057,7 +1064,6 @@
       d.home = hm.value.trim(); d.away = aw.value.trim();
       var blank = { blankHome: !d.home, blankAway: !d.away }, rd = d.read, shots = d.shots.slice();
       var m = newMatch(d); closeModal(); $('who').focus();
-      if (credits()) setTimeout(fetchUsage, 3000);
       /* the match opens straight away; lineups fill the side panels when the reader finishes */
       if (!shots.length) return;
       var cleanup = function () { shots.forEach(function (x) { URL.revokeObjectURL(x.url); }); };
@@ -2073,7 +2079,7 @@
           closeModal(); ui.endArmed = false; clearTimeout(ui.endT);
           var id = m.id; S.matches = S.matches.filter(function (x) { return x.id !== id; }); queue('matches', 'del', id);
           try { var c = readCache(); if (c.events) { delete c.events[id]; localStorage.setItem(ck(), JSON.stringify(c)); } } catch (e) {}
-          switchMatch(null); flush().then(function () { if (credits()) fetchUsage(); }); toast('Match not saved');
+          switchMatch(null); flush().then(fetchUsage); toast('Match not saved');
         } })]);
       $('modal').style.width = 'min(420px,calc(100% - 32px))';
       return;
@@ -2114,7 +2120,7 @@
       m.periods[step.key].endId = addMarker(m, step.label, step.key, true, { tc: tc });
     }
     saveMatch(m); writeCache(); clearComposer(); renderAll(); $('log').scrollTop = 0;
-    toast(step.label + ' at ' + tcShort(tc), 'Undo', undoLast);
+    toast(step.label + ' at ' + tcShort(tc), 'Undo', undoLast); if (step.key === 'h1') setTimeout(fetchUsage, 3000);  /* kick-off uses a session */
   }
   function undoLast() {
     var m = match(); if (!m) return;
@@ -2122,7 +2128,7 @@
     if (!cur) return;
     var p = m.periods[cur];
     if (p.ended) { removeEvent(p.endId); delete p.ended; delete p.endId; }
-    else { removeEvent(p.koId); delete m.periods[cur]; }
+    else { removeEvent(p.koId); delete m.periods[cur]; if (cur === 'h1') setTimeout(fetchUsage, 3000); }
     saveMatch(m); writeCache(); renderAll();
   }
 
@@ -3061,13 +3067,8 @@
     { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>New match</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting XIs and subs are imported in a few seconds.',
       pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>Brentford</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>Newcastle</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
-    { t: 'Monthly limits', d: function () {
-        var c = credits(), a = readUsageCache() || {}, n = c ? c.limit : a.admin ? 0 : a.limit, some = n ? '<b>' + Number(n) + ' sessions</b> a month' : 'a number of <b>sessions</b> each month';
-        if (c && c.unlimited) return 'Your plan has <b>unlimited sessions</b>. One session is one match.';
-        return c ? 'Your plan includes ' + some + '. Starting a new match uses one. See what is left in <b>Settings</b>. Resets on the 1st of each month.' : 'You get ' + some + '. A session only counts once a <b>lineup upload</b> is completed. See what is left in <b>Settings</b>. Resets on the 1st of each month.';
-      }, pic: function () {
-        return '<div class="tuc tusl">' + (credits() ? [['New match', 1], ['More screenshots for the same match', 0], ['Match exited before kick-off', 0]] : [['Lineup upload completed', 1], ['More screenshots for the same match', 0], ['Match without a lineup upload', 0]]).map(function (r) { return '<div' + (r[1] ? ' class="on"' : '') + '><span>' + r[0] + '</span><b>' + (r[1] ? '1 session' : 'Free') + '</b></div>'; }).join('') + '</div>';
-      } },
+    { t: 'Monthly limits', d: 'Each account has a monthly session limit. A session is counted once the match is <b>kicked off</b>, with or without lineups. You can view your remaining sessions in <b>Settings</b>.',
+      pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry. If the timecode differs from EVS, click it to sync.',
       pic: '<div class="tuc"><div class="tucomp"><span class="tutc">20:14:07</span><span class="tumin">23\'</span><span class="tuin">Schade</span><span class="tuin">Chance</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
            '<div class="turow"><span class="tutc f">20:11:52</span><span class="tumin f">21\'</span><span><span class="tud sm" style="background:#e30613"></span>Igor Thiago</span><span>Shot saved</span><span class="tuclipn">111</span></div>' +
@@ -3100,11 +3101,11 @@
     var box = $('tut'), p = TUT[tutI], last = tutI === TUT.length - 1;
     box.textContent = '';
     box.appendChild(h('div', { class: 'mh tuh' }, h('h2', { text: 'How to use Timecode' }), h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: closeTutorial })));
-    var pic = h('div', { class: 'tupic' }); pic.innerHTML = typeof p.pic === 'function' ? p.pic() : p.pic; var me = pic.querySelector('.tume'); if (me) me.textContent = 'All'; box.appendChild(pic);
+    var pic = h('div', { class: 'tupic' }); pic.innerHTML = p.pic; var me = pic.querySelector('.tume'); if (me) me.textContent = 'All'; box.appendChild(pic);
     var body = h('div', { class: 'tubody' });
     body.appendChild(h('div', { class: 'tustep', text: (tutI + 1) + ' of ' + TUT.length }));
     body.appendChild(h('h2', { class: 'tut', text: p.t }));
-    var d = h('p', { class: 'tutd' }); d.innerHTML = typeof p.d === 'function' ? p.d() : p.d; body.appendChild(d);
+    var d = h('p', { class: 'tutd' }); d.innerHTML = p.d; body.appendChild(d);
     box.appendChild(body);
     var dots = h('div', { class: 'tudots' });
     TUT.forEach(function (_, i) { dots.appendChild(h('button', { class: 'tudot' + (i === tutI ? ' on' : ''), 'aria-label': 'Page ' + (i + 1), onclick: function () { tutI = i; renderTut(); } })); });
@@ -3491,10 +3492,11 @@
       bal.addEventListener('keydown', function (e) { if (e.key !== 'Escape') e.stopPropagation(); });
       var setBtn = h('button', { class: 'btn', text: 'Set balance', onclick: async function () {
         var v = parseFloat(bal.value); if (!isFinite(v) || v < 0) return; setBtn.disabled = true;
-        try { var r = await sb.functions.invoke('admin-stats', { body: { action: 'set_balance', balance_usd: v } }); if (!r.error && r.data && r.data.ok) { try { localStorage.setItem(usageKey(), JSON.stringify(r.data)); } catch (e) {} bal.value = ''; sRedraw(); toast('Balance saved'); } } catch (e) { /* offline */ }
+        try { var r = await sb.functions.invoke('admin-stats', { body: { action: 'set_balance', balance_usd: v } }); if (!r.error && r.data && r.data.ok) { try { localStorage.setItem(usageKey(), JSON.stringify(withSessions(r.data))); } catch (e) {} bal.value = ''; sRedraw(); toast('Balance saved'); } } catch (e) { /* offline */ }
         setBtn.disabled = false;
       } });
-      return [h('div', { class: 'sbig' }, h('div', null, h('b', { text: a.imports_left == null ? '\u2013' : String(a.imports_left) }), h('span', { text: 'sessions left \u00b7 ' + usd(a.avg_cost_usd) + ' each' })), h('div', { class: 'ubar' }, h('i', { style: 'width:' + pct + '%' }))),
+      return [h('div', { class: 'sbig' }, h('div', null, h('b', { text: a.imports_left == null ? '\u2013' : String(a.imports_left) }), h('span', { text: 'lineup uploads left \u00b7 ' + usd(a.avg_cost_usd) + ' each' })), h('div', { class: 'ubar' }, h('i', { style: 'width:' + pct + '%' }))),
+        sessLeft(a) == null ? null : sSect('Your sessions', sRow('chart', 'Left this month', sessLeft(a) + ' of ' + a.limit)),
         sSect('Balance', sRow('card', 'Left', usd(a.remaining_usd) + ' of ' + usd(full).replace(/\.00$/, ''))),
         h('div', { class: 'srowin' }, bal, setBtn),
         sSect('Users', sRow('groups', 'User details', '', function () { openUsers(readUsageCache() || a); }))];
@@ -3542,7 +3544,7 @@
   function resetIn(iso) { var n = daysToReset(iso); return 'in ' + n + ' day' + (n === 1 ? '' : 's'); }
   function readErrorText(e) {
     var c = e && e.message;
-    return c === 'no_key' ? 'Screenshot reading needs the Anthropic key in Supabase' : c === 'rate_limited' ? 'Busy, try again in a moment' : c === 'no_sessions' ? 'No sessions left' : c === 'monthly_limit' ? 'Monthly session limit reached. Limit resets ' + resetIn() + '.' : 'Could not read that screenshot';
+    return c === 'no_key' ? 'Screenshot reading needs the Anthropic key in Supabase' : c === 'rate_limited' ? 'Busy, try again in a moment' : c === 'no_sessions' ? 'No sessions left' : c === 'monthly_limit' ? 'Too many lineup uploads this month. Limit resets ' + resetIn() + '.' : 'Could not read that screenshot';
   }
   /* Puts read lineups on a match. Only teams that actually came back with players are replaced; the other side is left alone.
      A single team goes to the side whose name matches, otherwise to its own position (first = home). */
