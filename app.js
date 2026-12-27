@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 271;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 272;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -821,8 +821,8 @@
   var PLANS = [
     { id: 'free', name: 'Free', price: 0, n: '3', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you'] },
     { id: 'basic', name: 'Basic', price: 19, n: '10', has: ['Everything in Free'] },
-    { id: 'pro', name: 'Pro', price: 39, n: '25', has: ['Everything in Basic', 'Share logs and create groups', '5 paper log scans a month'] },
-    { id: 'team', name: 'Team', price: 249, from: true, n: 'Unlimited', has: ['Everything in Pro', '5 people, \u00a345 for each extra', '30 paper log scans a month', 'Pay by invoice'] }];
+    { id: 'pro', name: 'Pro', price: 39, n: '25', has: ['Everything in Basic', 'Share logs and create groups', 'Unlimited paper log scans'] },
+    { id: 'team', name: 'Team', price: 249, from: true, n: 'Unlimited', has: ['Everything in Pro', '5 people, \u00a345 for each extra', 'Pay by invoice'] }];
   function credits() { return (readUsageCache() || {}).credits || null; }
   function sessLeft(a) { a = a || readUsageCache(); return !a || a.limit == null || a.used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.limit - a.used); }
   function noSessions() {
@@ -835,7 +835,7 @@
   function noScans() { var c = credits(); return !!c && !c.scans; }
   function noShare() { var c = credits(); if (!c || c.share) return false; openPlans('Share logs with Pro', null, 'pro'); return true; }
   function noScan() {
-    var c = credits(); if (sessLeft() === 0) { noSessions(); return true; } if (!c) return false;
+    var c = credits(); if (!c) return false;  /* scans have nothing to do with sessions */
     if (!c.scans) { openPlans('Scan paper logs with Pro', null, 'pro'); return true; }
     if (!c.scans_left) { toast('No scans left this month. Resets ' + resetIn(c.resets) + '.'); return true; }
     return false;
