@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 278;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 279;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -688,7 +688,7 @@
   /* ================= matches ================= */
   function usageKey() { return 'ml:usage:' + S.uid; }
   function readUsageCache() { try { return JSON.parse(localStorage.getItem(usageKey())); } catch (e) { return null; } }
-  function withSessions(a, n) { n = n || readUsageCache() || {}; return Object.assign(a, { used: n.used, limit: n.limit, resets: n.resets }); }
+  function withSessions(a, n) { n = n || readUsageCache() || {}; return Object.assign(a, { used: n.used, limit: n.limit, scans_used: n.scans_used, scans_limit: n.scans_limit, resets: n.resets }); }
   async function fetchUsage() {
     try {
       var both = await Promise.all([sb.functions.invoke('admin-stats', { body: {} }), sb.rpc('my_sessions')]), r = both[0], n = both[1] && !both[1].error && both[1].data;
@@ -837,12 +837,14 @@
   /* The server sends `credits` ({plan, left, limit, unlimited, resets, scans, scans_left, share, own, price, ends, cancelling, next_plan, refund_until}) only to accounts that plans are
      switched on for, so everything here stays hidden for everyone else. The server checks every limit again. */
   var PLANS = [
-    { id: 'free', name: 'Free', price: 0, n: '3', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you'] },
-    { id: 'basic', name: 'Basic', price: 19, n: '10', has: ['Everything in Free'] },
-    { id: 'pro', name: 'Pro', price: 39, n: '25', has: ['Everything in Basic', 'Share logs and create groups', 'Unlimited paper log scans'] },
-    { id: 'team', name: 'Team', price: 249, from: true, n: 'Unlimited', has: ['Everything in Pro', '5 people, \u00a345 for each extra', 'Pay by invoice'] }];
+    { id: 'free', name: 'Free', price: 0, n: '3', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you'], not: 'Paper log scans' },
+    { id: 'basic', name: 'Basic', price: 19, n: '10', has: ['Everything in Free'], not: 'Paper log scans' },
+    { id: 'pro', name: 'Pro', price: 39, n: '25', has: ['Everything in Basic', 'Share logs and create groups', '10 paper log scans a month'] },
+    { id: 'team', name: 'Team', price: 249, from: true, n: 'Unlimited', has: ['Everything in Pro', 'Unlimited paper log scans', '5 people, \u00a345 for each extra', 'Pay by invoice'] }];
   function credits() { return (readUsageCache() || {}).credits || null; }
   function sessLeft(a) { a = a || readUsageCache(); return !a || a.limit == null || a.used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.limit - a.used); }
+  /* The same for scanned paper logs: every page of one log together is one scan. */
+  function scansLeft(a) { a = a || readUsageCache(); return !a || a.scans_limit == null || a.scans_used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.scans_limit - a.scans_used); }
   function noSessions() {
     if (credits()) { openPlans('No sessions left this month'); return; }
     var a = readUsageCache() || {}; openModal('No sessions left this month', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'You have used your ' + (a.limit || '') + ' sessions. They reset ' + resetIn(a.resets) + '.' })), [h('button', { class: 'btn primary', text: 'Close', onclick: closeModal })]);
@@ -853,7 +855,12 @@
   function noScans() { var c = credits(); return !!c && !c.scans; }
   function noShare() { var c = credits(); if (!c || c.share) return false; openPlans('Share logs with Pro', null, 'pro'); return true; }
   function noScan() {
-    var c = credits(); if (!c) return false;  /* scans have nothing to do with sessions */
+    var c = credits(), a = readUsageCache() || {};  /* scans have nothing to do with sessions */
+    if (!c) {
+      if (scansLeft() !== 0) return false;
+      openModal('No scans left this month', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'You have used your ' + a.scans_limit + ' scans. They reset ' + resetIn(a.resets) + '.' })), [h('button', { class: 'btn primary', text: 'Close', onclick: closeModal })]);
+      $('modal').style.width = 'min(420px,calc(100% - 32px))'; fetchUsage(); return true;
+    }
     if (!c.scans) { openPlans('Scan paper logs with Pro', null, 'pro'); return true; }
     if (!c.scans_left) { toast('No scans left this month. Resets ' + resetIn(c.resets) + '.'); return true; }
     return false;
@@ -871,7 +878,7 @@
       grid.appendChild(h('section', { class: 'plan' + (on ? ' on' : ''), 'aria-label': p.name },
         h('h3', { text: p.name }), h('div', { class: 'pprice' }, p.from ? h('span', { text: 'from' }) : null, h('b', { text: '\u00a3' + p.price }), p.price ? h('span', { text: 'a year' }) : null),
         h('div', { class: 'pnum' }, h('b', { text: p.n }), p.id === 'team' ? ' sessions' : ' sessions a month'),
-        (function () { var ul = h('ul'); p.has.forEach(function (t) { ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); return ul; })(), foot));
+        (function () { var ul = h('ul'); p.has.forEach(function (t) { ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); if (p.not) ul.appendChild(h('li', { class: 'pno' }, h('span', { class: 'ptick', role: 'img', 'aria-label': 'Not included:', text: '\u00d7' }), h('span', { text: p.not }))); return ul; })(), foot));
     });
     openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''), 'plans');
     if (to) { var box = grid.closest('.sb') || grid.parentNode, el = grid.querySelector('[aria-label="' + planOf(to).name + '"]'); box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; }
@@ -918,6 +925,7 @@
   }
   /* The plan page in Settings: what is left this month, the plan, and what can be done with it. */
   function sBig(n, text, resets, used) { return h('div', { class: 'sbig' }, h('div', null, h('b', { text: String(n) }), h('span', { text: text }), h('em', { text: 'Resets ' + resetIn(resets) })), h('div', { class: 'ubar' + (used >= 100 ? ' full' : '') }, h('i', { style: 'width:' + used + '%' }))); }
+  function sScans(left, limit, resets) { return sBig(left, (left === 1 ? 'scan' : 'scans') + ' left this month', resets, usedPc(left, limit)); }
   function usedPc(left, limit) { return limit ? Math.max(0, Math.min(100, Math.round((limit - left) / limit * 100))) : 100; }
   function openPlan() {
     sPage('plan', 'Plan', function () {
@@ -925,6 +933,7 @@
       var pl = planOf(c.plan), next = c.next_plan && planOf(c.next_plan), more = PLANS[PLANS.indexOf(pl) + 1];
       var done = async function (r, msg) { if (!r.ok) return r.error === 'offline' ? 'Connect to the internet and try again' : 'That did not work. Try again.'; await fetchUsage(); toast(msg); return ''; };
       return [c.unlimited ? h('div', { class: 'sbig' }, h('div', null, h('span', { class: 'uunl', text: 'Unlimited sessions' }))) : sBig(c.left, (c.left === 1 ? 'session' : 'sessions') + ' left this month', c.resets, usedPc(c.left, c.limit)),
+        c.unlimited ? h('div', { class: 'sbig' }, h('div', null, h('span', { class: 'uunl', text: 'Unlimited scans' }))) : c.scans ? sScans(c.scans_left, c.scans, c.resets) : null,
         sSect('Your plan', sRow('card', pl.name, c.own || !pl.price ? '\u00a3' + pl.price + (pl.price ? ' a year' : '') : ''),
           c.own ? sRow('info', c.cancelling ? 'Ends on' : next ? 'Changes to ' + next.name : 'Renews on', dayText(c.ends)) : null),
         c.own ? sSect('Manage', sBusy('receipt', 'Payment details and invoices', 'Opening\u2026', async function () { return toStripe(await planCall({ action: 'billing' })) ? '' : 'Could not open the page. Try again.'; }),
@@ -936,8 +945,8 @@
   function openUsage() {
     sPage('plan', 'Usage', function () {
       var a = readUsageCache(), left = sessLeft(a); if (left == null) return [];
-      return [sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', a.resets, usedPc(left, a.limit))];
-    }, { sig: function () { var a = readUsageCache() || {}; return a.limit + '/' + a.used + '/' + a.resets; } });
+      return [sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', a.resets, usedPc(left, a.limit)), scansLeft(a) == null ? null : sScans(scansLeft(a), a.scans_limit, a.resets)];
+    }, { sig: function () { var a = readUsageCache() || {}; return [a.limit, a.used, a.scans_limit, a.scans_used, a.resets].join('/'); } });
   }
   function openManage(title, back) {
     if (setOpen()) { if (credits()) openPlan(); return; }
@@ -1232,11 +1241,7 @@
     return b;
   }
   function photosOnly(list) { return Array.prototype.filter.call(list || [], function (f) { return f && (!f.type || /^image\//.test(f.type)); }); }
-  /* On the live site scanning only works for accounts with plans switched on, everyone else is told to come back. */
   function startScan(files) {
-    if (!credits() && !document.documentElement.classList.contains('testsite')) {
-      openModal('Scan log', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'Still in development. Try again soon.' })), [h('button', { class: 'btn primary', text: 'Close', onclick: closeModal })]); return;
-    }
     if (noScan()) return; if (files) openScan(files); else pickPhotos(openScan);
   }
   /* A page as a JPEG no longer than 2000 px: the size that is sent, shown and kept. */
@@ -1321,7 +1326,7 @@
       var base = { home: hm.value.trim(), away: aw.value.trim(), date: day.value, sport: d.sport }, bad = null;
       await Promise.all(pages.map(function (p, i) { return readPage(p, i, base).then(function () { n++; count(); }, function (e) { bad = e; }); }));
       if (!form.contains(wait)) return;  /* closed while it was reading */
-      wait.remove(); kids.forEach(function (k) { k.hidden = false; }); busy = false;
+      wait.remove(); kids.forEach(function (k) { k.hidden = false; }); busy = false; fetchUsage();
       if (bad) { toast(scanWhy(bad)); return; }
       var rows = scanRows(pages.map(function (p) { return p.res; }));
       if (!rows.length) { toast('No log entries found'); pages.forEach(function (p) { p.res = null; }); return; }
@@ -3134,8 +3139,8 @@
     { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>New match</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting ' + (rg ? 'XVs and replacements' : 'XIs and subs') + ' are imported in a few seconds. Choose <b>football</b> or <b>rugby union</b> in Settings.',
       pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>' + (rg ? 'Leicester' : 'Brentford') + '</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>' + (rg ? 'Saracens' : 'Newcastle') + '</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
-    { t: 'Monthly limits', d: 'Each account has a monthly session limit. A session is counted once the match is <b>kicked off</b>, with or without lineups. You can view your remaining sessions in <b>Settings</b>.',
-      pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
+    { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. A session is counted once the match is <b>kicked off</b>, a scan for each <b>paper log</b> you scan. You can view what you have left in <b>Settings</b>.',
+      pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div class="on"><span>Paper log scanned</span><b>1 scan</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry. If the timecode differs from EVS, click it to sync.',
       pic: '<div class="tuc"><div class="tucomp' + (rg ? ' nm' : '') + '"><span class="tutc">20:14:07</span>' + (rg ? '' : '<span class="tumin">23\'</span>') + '<span class="tuin">' + (rg ? 'Harris' : 'Schade') + '</span><span class="tuin">' + (rg ? 'Line break' : 'Chance') + '</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
            '<div class="turow' + (rg ? ' nm' : '') + '"><span class="tutc f">20:11:52</span>' + (rg ? '' : '<span class="tumin f">21\'</span>') + '<span><span class="tud sm" style="background:#e30613"></span>' + (rg ? 'Ward' : 'Igor Thiago') + '</span><span>' + (rg ? 'Turnover won' : 'Shot saved') + '</span><span class="tuclipn">111</span></div>' +
@@ -3149,6 +3154,9 @@
            '<svg class="tuarrow" viewBox="0 0 100 50" fill="none"><path d="M92 9 C 66 9, 40 18, 20 34" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path d="M21 25 L18 36 L29 37" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="tubench"><div class="tubl tudrag"><span class="tup sm">19</span>' + (rg ? 'Harris' : 'Schade') + '</div><div class="tubl"><span class="tup sm">' + (rg ? 21 : 14) + '</span>' + (rg ? 'Ellis' : 'Lewis-Potter') + '</div><div class="tubl"><span class="tup sm">23</span>' + (rg ? 'Marsh' : 'Yarmoliuk') + '</div></div></div>' },
     { t: 'Notes', d: TOUCH ? 'Tap the <b>pencil</b> to open your notes: each line records the timecode as you start typing. Tap <b>Close notes</b> to return to log screen.' : 'Press <b>Esc</b> to open your notes: each line records the timecode as you start typing. Press <b>Esc</b> again to close notes and return to log screen.',
       pic: '<div class="tuc tunt"><div class="tuesc"><kbd>Esc</kbd></div><div class="tunotes"><div class="tunr' + (rg ? ' nm' : '') + '"><span class="tutc f">20:09:12</span>' + (rg ? '' : '<span class="tumin f">18\'</span>') + '<span>' + (rg ? 'Blitz defence up fast, space in behind' : 'Defensive line too high, space in behind') + '</span></div><div class="tunr' + (rg ? ' nm' : '') + '"><span class="tutc f">20:15:40</span>' + (rg ? '' : '<span class="tumin f">24\'</span>') + '<span>' + (rg ? 'Winning the breakdown, three turnovers' : 'High press working, three turnovers') + '</span></div><div class="tunr' + (rg ? ' nm' : '') + '"><span class="tutc f">20:21:03</span>' + (rg ? '' : '<span class="tumin f">30\'</span>') + '<span>' + (rg ? 'Check TMO angle for the grounding' : 'Check VAR angle for the handball') + '</span></div></div></div>' },
+    { t: 'Scan a paper log', d: (TOUCH ? 'Tap' : 'Press') + ' <b>Scan log</b> and add photos of a handwritten log. It is turned into a digital log, and anything unclear is marked for you to check before saving. All pages of one log count as <b>one scan</b>.',
+      pic: '<div class="tuc tuscn"><div class="tupap"><i></i><i></i><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h32M28 3.500l7 6.500-7 6.500"/></svg><div class="tunotes">' +
+        [['20:14:07', rg ? 'Harris' : 'Schade', rg ? 'Line break' : 'Chance', '112'], ['20:17:3<em>?</em>', rg ? 'Ward' : 'Igor Thiago', rg ? 'Turnover won' : 'Shot saved', '113'], ['20:21:40', 'Barnes', rg ? 'Try' : 'Goal', '114']].map(function (x) { return '<div class="tuscr"><span class="tutc">' + x[0] + '</span><span>' + x[1] + '</span><span>' + x[2] + '</span><span class="tuclipn">' + x[3] + '</span></div>'; }).join('') + '</div></div>' },
     { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your team by email. Shared logs and notes can be viewed by everyone in the group.',
       pic: '<div class="tuc tugp"><div class="tugh"><span class="tume"></span><span class="on">' + (rg ? 'Six Nations 2027' : 'Euros 2028') + '</span></div><div class="tugs">' + (rg ? 'Six Nations' : 'Euros') + '</div><div class="tugr"><span class="tutc f">' + (rg ? '20 Mar' : '1 Jul') + '</span><span class="tug1"><span class="tud sm" style="background:#8a8a8a"></span>' + (rg ? 'Ireland' : 'Germany') + '</span><b>' + (rg ? '24\u201317' : '2\u20131') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 1</span></div><div class="tugr"><span class="tutc f">' + (rg ? '13 Mar' : '25 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#c8323c"></span>' + (rg ? 'Wales' : 'Spain') + '</span><b>' + (rg ? '10\u201331' : '0\u20130') + '</b><span class="tug2">England<span class="tud sm" style="background:#b9c4d6"></span></span><span class="tugb">User 2</span></div><div class="tugr"><span class="tutc f">' + (rg ? '6 Mar' : '17 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#e0a62a"></span>' + (rg ? 'Scotland' : 'Belgium') + '</span><b>' + (rg ? '19\u201322' : '1\u20132') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 3</span></div></div>' }
   ]; }
@@ -3573,7 +3581,7 @@
         setBtn.disabled = false;
       } });
       return [h('div', { class: 'sbig' }, h('div', null, h('b', { text: a.imports_left == null ? '\u2013' : String(a.imports_left) }), h('span', { text: 'lineup uploads left \u00b7 ' + usd(a.avg_cost_usd) + ' each' })), h('div', { class: 'ubar' }, h('i', { style: 'width:' + pct + '%' }))),
-        sessLeft(a) == null ? null : sSect('Your sessions', sRow('chart', 'Left this month', sessLeft(a) + ' of ' + a.limit)),
+        sessLeft(a) == null ? null : sSect('Left this month', sRow('chart', 'Sessions', sessLeft(a) + ' of ' + a.limit), scansLeft(a) == null ? null : sRow('doc', 'Scans', scansLeft(a) + ' of ' + a.scans_limit)),
         sSect('Balance', sRow('card', 'Left', usd(a.remaining_usd) + ' of ' + usd(full).replace(/\.00$/, ''))),
         h('div', { class: 'srowin' }, bal, setBtn),
         sSect('Users', sRow('groups', 'User details', '', function () { openUsers(readUsageCache() || a); }))];
