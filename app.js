@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 251;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 252;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -480,7 +480,7 @@
       if (live) localStorage.setItem(ck(), JSON.stringify({ matchId: live }));  /* only which match was open, so signing in again goes back to it */
     } catch (e) {}
     S.uid = null; S.matches = []; S.events = []; S.matchId = null; outbox = []; groups = []; grpLogs = {}; evMem = {}; evLoading = {}; idle = [];
-    closeModal(); $('settingsScrim').hidden = true; $('aPass').value = ''; $('aEmail').value = ''; authMode = 'in';
+    closeAll(); $('settingsScrim').hidden = true; $('aPass').value = ''; $('aEmail').value = ''; authMode = 'in';
     if (go) go();
     await signOut();
   }
@@ -489,7 +489,7 @@
     if (session && S.uid === session.user.id) S.email = session.user.email || S.email;
     if (linkMsg) { var said = linkMsg; linkMsg = ''; if (session || /^Confirmed/.test(said)) toast(session ? said.split('. Try')[0] : said); else setTimeout(function () { $('authErr').textContent = said; }, 0); }
     if (!session) {
-      var left = !$('app').hidden; S.uid = null; document.title = 'Timecode'; $('app').hidden = true; $('auth').hidden = false; renderAuth(); if (left) fadeIn($('auth'), 250); ready($(authMode === 'up' ? 'aFirst' : 'aEmail'));
+      var left = !$('app').hidden; S.uid = null; document.title = 'Timecode'; $('app').hidden = true; $('auth').hidden = false; renderAuth(); if (left) { closeAll(); $('settingsScrim').hidden = true; fadeIn($('auth'), 250); } ready($(authMode === 'up' ? 'aFirst' : 'aEmail'));
       return;
     }
     if (S.uid === session.user.id) return;
@@ -1604,6 +1604,7 @@
   function sharedNames(m) { return groupNames(m.group_ids).concat(sentTo[m.id] || []); }
   /* Everything about sharing one finished log. Each choice is saved as it is made. */
   function openShare(x) {
+    stackModal();
     var had = (x.group_ids || []).length || (sentTo[x.id] || []).length, may = !credits() || credits().share; if (!had && noShare()) return;
     var mails = (sentTo[x.id] || []).slice(), here = function () { return $('modal').contains(chips) && !$('modalScrim').hidden; };
     function refresh() { if (!match()) renderHome(); }
@@ -1647,7 +1648,7 @@
       may ? gsec('Share to new group', '', h('div', { class: 'gline' }, inp, mk)) : null,
       may || mails.length ? gsec('Share with individual users', '', may ? line : null, chips) : null,
       hasNotes(x) ? h('label', { class: 'gadm' }, h('input', { type: 'checkbox', class: 'switch', checked: !!x.share_notes, onchange: function (e) { x.share_notes = e.target.checked; saveMatch(x); } }), 'Add notes') : null],
-      [h('button', { class: 'btn backb', text: 'Back', onclick: function () { openSummary(x); } }), h('button', { class: 'btn primary', text: 'Done', onclick: closeModal })]);
+      [h('button', { class: 'btn backb', text: 'Back', onclick: function () { if (stacked) closeModal(); else openSummary(x); } }), h('button', { class: 'btn primary', text: 'Done', onclick: closeModal })]);
     $('modal').classList.add('shrm');
     $('modal').querySelector('.mh h2').after(h('span', { class: 'shrd', text: fmtDate(x.created_at) }));
   }
@@ -3045,8 +3046,23 @@
     $('modalScrim').hidden = false; setTimeout(keyFit, 0);
   }
   var tutAfter = false;
+  /* A pop-up over an open log: the log keeps its window and stays behind, darkened, and a second window takes over the names every pop-up works with. Closing it gives them back. */
+  var stacked = null;
+  function modalOutside(sc) { sc.addEventListener('mousedown', function (e) { if (e.target === sc && sc.id === 'modalScrim' && !$('modal').classList.contains('nmmodal')) closeModal(); }); }
+  function stackModal() {
+    if (stacked || !summaryOpen || $('modalScrim').hidden) return;
+    var sc = $('modalScrim'), m = $('modal'); sc.removeAttribute('id'); m.removeAttribute('id'); sc.inert = true; summaryOpen = false;
+    var top = h('div', { class: 'scrim', id: 'modalScrim', hidden: true }, h('div', { class: 'modal', id: 'modal', role: 'dialog' })); modalOutside(top); sc.after(top);
+    stacked = { sc: sc, m: m };
+  }
+  function unstackModal() {
+    var top = $('modalScrim'), b = stacked; stacked = null; top.removeAttribute('id'); $('modal').removeAttribute('id'); top.hidden = true; setTimeout(function () { top.remove(); }, 300);
+    b.sc.id = 'modalScrim'; b.m.id = 'modal'; b.sc.inert = false; summaryOpen = true; pageDepth = 0;
+  }
+  function closeAll() { for (var i = 0; i < 3 && !$('modalScrim').hidden; i++) closeModal(); }
   function closeModal() {
     setTimeout(keyFit, 0);
+    if (stacked) { unstackModal(); return; }
     var page = $('modal').classList.contains('page'), set = !$('settingsScrim').hidden; $('modalScrim').hidden = true; summaryOpen = false; pageDepth = 0;
     /* closing a page closes Settings with it; after any other pop-up Settings is there again */
     if (set && page) { $('modalScrim').classList.remove('cut'); closeSettings(); } else if (set) $('settingsScrim').classList.remove('under', 'paged');
@@ -3064,9 +3080,9 @@
     return evLoading[id];
   }
   function openSummary(x) {
-    closeSettings();
+    closeSettings(); if (stacked) { stacked.sc.remove(); stacked = null; }
     var body = h('div', { class: 'sum' }), painted = false, shown = '';
-    setTimeout(function () { if (!painted && summaryOpen) body.appendChild(h('div', { class: 'blank', text: 'Loading\u2026' })); }, 400);
+    setTimeout(function () { if (!painted && (summaryOpen || stacked)) body.appendChild(h('div', { class: 'blank', text: 'Loading\u2026' })); }, 400);
     openModal(x.home + ' ' + L.scoreText(x.score) + ' ' + x.away, body);
     var m = $('modal'); m.className = 'modal big sumodal'; summaryOpen = true;
     [0, 1].forEach(function (i) { var c = ctColor(teamCt(x, i)); m.style.setProperty(i ? '--away' : '--home', c); m.style.setProperty(i ? '--away-ink' : '--home-ink', inkFor(c)); });
@@ -3148,7 +3164,7 @@
     var c = readCache(), cached = evMem[x.id] || (c.events && c.events[x.id]) || [];
     if (x.id === S.matchId) cached = S.events;
     if (cached.length || evMem[x.id]) paint(cached.slice().sort(function (a, b) { return a.created_at.localeCompare(b.created_at); }));
-    loadEvents(x.id, x.shared).then(function (rows) { if (summaryOpen && $('modal').contains(body)) { paint(rows); ready = true; } })
+    loadEvents(x.id, x.shared).then(function (rows) { if (body.isConnected && (summaryOpen || stacked)) { paint(rows); ready = true; } })
       .catch(function () { if (!painted && summaryOpen) { body.textContent = ''; body.appendChild(h('div', { class: 'blank', text: 'Could not load this match. Check your connection.' })); } });
   }
   document.addEventListener('keydown', function (e) {
@@ -3382,7 +3398,7 @@
     function sticky() { return $('modal').classList.contains('nmmodal'); }
     /* a tap or focus anywhere else closes an open team colour slider */
     ['pointerdown', 'focusin'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target.closest && e.target.closest('.nmpop, .nmsw')) return; document.querySelectorAll('.nmpop').forEach(function (p) { p.hidden = true; }); }, true); });
-    $('modalScrim').addEventListener('mousedown', function (e) { if (e.target === $('modalScrim') && !sticky()) closeModal(); });
+    modalOutside($('modalScrim'));
     /* example screenshots sit above the New match pop-up; Esc or click outside closes only them */
     function closeEx() { $('exScrim').hidden = true; $('modalScrim').classList.remove('ex'); }
     $('exClose').addEventListener('click', closeEx);
