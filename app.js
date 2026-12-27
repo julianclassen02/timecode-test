@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 242;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 243;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -244,15 +244,28 @@
   /* Set in the page head: tablets log in full, phones only look at past matches, share and manage groups. */
   var TOUCH = document.documentElement.classList.contains('touch'), PHONE = document.documentElement.classList.contains('phone');
   if (TOUCH) (function () {
-    var root = document.documentElement, v = window.visualViewport;
+    var root = document.documentElement, v = window.visualViewport, full = {}, nudged = 0;
+    /* iPhone home-screen app: after its browser sheet or the keyboard closes, iOS can keep reporting the shorter screen. The tallest height seen at this width is the real one. */
+    var home = PHONE && (navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches);
+    function nudge() {
+      if (Date.now() - nudged < 1000) return; nudged = Date.now();
+      var meta = document.querySelector('meta[name=viewport]'), was = meta.content; meta.content = was + ', viewport-fit=auto'; setTimeout(function () { meta.content = was; }, 60);  /* same meaning, makes iOS measure again */
+    }
+    function real(x) {
+      var a = document.activeElement, w = window.innerWidth; if (!home || a && /INPUT|TEXTAREA/.test(a.tagName)) return x;
+      if (x >= (full[w] || 0)) return full[w] = x;
+      nudge(); return full[w];
+    }
     function fit() {
       root.classList.toggle('narrow', window.innerWidth < 960);
       if (!v || v.scale > 1.05) return;
-      root.style.setProperty('--vvh', Math.round(v.height) + 'px');  /* what the on-screen keyboard leaves free */
+      root.style.setProperty('--vvh', Math.round(real(v.height)) + 'px');  /* what the on-screen keyboard leaves free */
       if (window.scrollY) window.scrollTo(0, 0);
       var a = document.activeElement; if (a && /INPUT|TEXTAREA/.test(a.tagName) && a.closest('.scrim')) a.scrollIntoView({ block: 'nearest' });
     }
-    fit(); window.addEventListener('resize', fit); if (v) { v.addEventListener('resize', fit); v.addEventListener('scroll', fit); }
+    fit(); window.addEventListener('resize', fit);
+    var later = function () { if (!document.hidden) [0, 350, 1000].forEach(function (t) { setTimeout(fit, t); }); };
+    document.addEventListener('visibilitychange', later); window.addEventListener('pageshow', later); window.addEventListener('focus', later); if (v) { v.addEventListener('resize', fit); v.addEventListener('scroll', fit); }
     $('nFoot').textContent = 'Close notes'; $('nFoot').addEventListener('click', function () { closeNotes(); });
   })();
   var authMode = 'in';
@@ -689,7 +702,7 @@
     return false;
   }
   function planTick() { var e = h('span', { class: 'ptick', 'aria-hidden': 'true' }); e.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>'; return e; }
-  function openPlans(title) {
+  function openPlans(title, to) {  /* to: the plan to start at */
     var c = credits() || {}, mine = planOf(c.plan), grid = h('div', { class: 'plans' });
     PLANS.forEach(function (p) {
       var on = p === mine, foot = h('span');
@@ -703,6 +716,7 @@
         (function () { var ul = h('ul'); p.has.forEach(function (t) { ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); return ul; })(), foot));
     });
     openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: 'Billed yearly. Limits reset every month.' })], null, 'plansm');
+    if (to) { var box = grid.parentNode, el = grid.children[PLANS.indexOf(planOf(to))]; box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; }
   }
   function dayText(d) { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); }
   async function planCall(body) {
@@ -710,10 +724,21 @@
     catch (e) { return { error: 'offline' }; }
   }
   /* To Stripe's own pages, and nowhere else. */
-  function toStripe(r) { if (!r || !/^https:\/\/(checkout|billing)\.stripe\.com\//.test(r.url || '')) return false; location.href = r.url; return true; }
+  function toStripe(r) { if (!r || !/^https:\/\/(checkout|billing)\.stripe\.com\//.test(r.url || '')) return false; away = { at: Date.now(), was: planSig() }; location.href = r.url; return true; }
+  /* A home-screen app shows Stripe in a sheet on top and stays open underneath, and a browser's back button brings this page back as it was. */
+  var away = null;
+  function planSig() { var c = credits() || {}; return [c.plan, c.own, c.price, c.next_plan, c.cancelling, c.ends].join(); }
+  function backFromStripe() {
+    if (!away || document.hidden || Date.now() - away.at < 1000) return; var a = away; away = null; if (a.reset) a.reset();
+    [0, 4000].forEach(function (t) { setTimeout(async function () {
+      if (a.done || away) return; await fetchUsage(); if (planSig() === a.was) return;
+      a.done = true; renderIfSettings(); if (a.btn && a.btn.isConnected && !$('modalScrim').hidden) openManage(); toast('Your plan is up to date');
+    }, t); });
+  }
+  document.addEventListener('visibilitychange', backFromStripe); ['pageshow', 'focus'].forEach(function (e) { window.addEventListener(e, backFromStripe); }); document.addEventListener('pointerdown', backFromStripe, true);
   /* A button that shows it is working, and goes back to normal if act() returns an error text. */
   function busyBtn(cls, text, busy, act) {
-    var b = h('button', { class: 'btn ' + cls, text: text, onclick: async function () { b.disabled = true; b.textContent = busy; var bad = await act(); if (bad) { b.disabled = false; b.textContent = text; toast(bad); } } }); return b;
+    var b = h('button', { class: 'btn ' + cls, text: text, onclick: async function () { b.disabled = true; b.textContent = busy; var bad = await act(), reset = function () { b.disabled = false; b.textContent = text; }; if (bad) { reset(); toast(bad); } else if (away && !away.btn) { away.btn = b; away.reset = reset; setTimeout(reset, 3000); } } }); return b;
   }
   function confirmPlan(p, title) {
     var c = credits() || {}, up = c.own && p.price * 100 > c.price, down = c.own && !up, ok = h('input', { type: 'checkbox', id: 'buyOk' });
@@ -735,15 +760,16 @@
   function openManage(title, back) {
     var c = credits() || {}; if (!c.own) { openPlans(title); return; }
     var pl = planOf(c.plan), next = c.next_plan && planOf(c.next_plan);
+    var more = PLANS[PLANS.indexOf(pl) + 1];
     var done = async function (r, msg) { if (!r.ok) return r.error === 'offline' ? 'Connect to the internet and try again' : 'That did not work. Try again.'; await fetchUsage(); renderIfSettings(); openManage(title, back); toast(msg); return ''; };
     openPage('Manage plan', h('div', { class: 'mb buyb' },
       h('div', { class: 'pprice' }, h('b', { class: 'pmname', text: pl.name }), h('span', { text: '\u00a3' + pl.price + ' a year' })),
-      h('div', { class: 'buyval' }, h('p', { text: c.cancelling ? 'Ends on ' + dayText(c.ends) + '. It will not renew.' : next ? 'Changes to ' + next.name + ' on ' + dayText(c.ends) + ' for \u00a3' + next.price + ' a year.' : 'Renews on ' + dayText(c.ends) + ' for \u00a3' + pl.price + '.' })),
+      h('div', { class: 'buyval' }, h('p', { text: c.cancelling ? 'Ends on ' + dayText(c.ends) + '. It will not renew.' : next ? 'Changes to ' + next.name + ' on ' + dayText(c.ends) + ' for \u00a3' + next.price + ' a year.' : 'Renews on ' + dayText(c.ends) + '.' })),
       h('div', { class: 'pmbtns' },
         busyBtn('', 'Payment details and invoices', 'Opening\u2026', async function () { return toStripe(await planCall({ action: 'billing' })) ? '' : 'Could not open the page. Try again.'; }),
         c.cancelling ? busyBtn('', 'Keep plan', 'Saving\u2026', async function () { return done(await planCall({ action: 'resume' }), 'Your plan will renew'); }) : h('button', { class: 'btn danger', text: 'Cancel plan', onclick: function () { cancelPlan(title, back); } }),
         c.cancelling && c.refund_until ? h('button', { class: 'btn danger', text: 'End now and refund', onclick: function () { cancelPlan(title, back); } }) : null)),
-      [back ? null : h('button', { class: 'btn', text: 'All plans', onclick: function () { openPlans(title); } })], back, 'buym');
+      [more ? h('button', { class: 'btn primary', text: 'Upgrade', onclick: function () { openPlans(null, more.id); } }) : null], back, 'buym');
   }
   function cancelPlan(title, back) {
     var c = credits() || {}, pl = planOf(c.plan), ends = dayText(c.ends), money = c.refund_until && Date.parse(c.refund_until) > Date.now();
@@ -752,9 +778,10 @@
       if (!r.ok) return r.error === 'offline' ? 'Connect to the internet and try again' : r.error === 'too_late' ? 'The 14 days for a refund are over' : 'That did not work. Try again.';
       await fetchUsage(); renderIfSettings(); if (refund) { if ($('settingsScrim').hidden) closeModal(); else toSettings(); } else openManage(title, back); toast(refund ? 'Plan ended. \u00a3' + (r.refunded / 100).toFixed(r.refunded % 100 ? 2 : 0) + ' is on its way back.' : 'Plan cancelled. You can use it until ' + ends + '.'); return '';
     }; };
-    openPage('Cancel ' + pl.name + '?', h('div', { class: 'mb buyb' }, h('div', { class: 'buyval' },
-      c.cancelling ? null : h('p', { text: 'You keep ' + pl.name + ' until ' + ends + ' and it will not renew.' }), money ? h('p', { text: (c.cancelling ? 'You can end it now' : 'Or end it now') + ' and get your money back, until ' + dayText(c.refund_until) + '.' }) : null, h('p', { text: 'You keep all your matches.' })),
-      h('div', { class: 'pmbtns' }, c.cancelling ? null : busyBtn('danger', 'Cancel plan', 'Cancelling\u2026', act(false)), money ? busyBtn('danger', 'End now and refund', 'Refunding\u2026', act(true)) : null)),
+    var keep = ' You keep all your matches.', opt = function (text, btn) { return h('div', { class: 'copt' }, h('p', { text: text }), btn); };
+    openPage('Cancel ' + pl.name + '?', h('div', { class: 'mb buyb' },
+      c.cancelling ? null : opt('You keep ' + pl.name + ' until ' + ends + ' and it will not renew.' + keep, busyBtn('danger', 'Cancel plan', 'Cancelling\u2026', act(false))),
+      money ? opt(pl.name + ' ends today and you get your money back. You can do this until ' + dayText(c.refund_until) + '.' + keep, busyBtn('danger', 'End now and refund', 'Refunding\u2026', act(true))) : null),
       [], Object.assign(function () { openManage(title, back); }, { depth: 3 }), 'buym');
   }
   function renderIfSettings() { if (!$('settingsScrim').hidden) { renderSettings(); pageSize(); } }
