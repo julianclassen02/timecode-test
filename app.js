@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 279;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 280;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1742,12 +1742,6 @@
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   function logName(x) { return x.home + ' ' + L.scoreText(x.score) + ' ' + x.away; }
-  /* "test group 2 and 3 people you shared it with", for the delete question */
-  function sharedWhere(m) {
-    var g = groupNames(m.group_ids), p = (sentTo[m.id] || []), out = g.length > 2 ? [g.length + ' groups'] : g.slice();
-    if (p.length) out.push(p.length === 1 ? p[0] : p.length + ' people you shared it with');
-    return out.length > 1 ? out.slice(0, -1).join(', ') + ' and ' + out[out.length - 1] : out[0] || '';
-  }
   function sharedNames(m) { return groupNames(m.group_ids).concat(sentTo[m.id] || []); }
   /* Everything about sharing one finished log. Each choice is saved as it is made. */
   function openShare(x) {
@@ -2997,7 +2991,7 @@
       }
       function ask() {
         row.textContent = ''; row.classList.remove('swipe'); row.classList.add('asking');
-        var also = sharedWhere(m); row.appendChild(h('span', { class: 'pq' }, 'Delete ' + m.home + ' v ' + m.away + ' and its log?', h('span', { class: 'pqs', text: (also ? 'It will also be removed ' + (groupNames(m.group_ids).length ? 'from ' : 'for ') + also + '. ' : '') + 'This action cannot be undone.' })));
+        row.appendChild(h('span', { class: 'pq' }, 'Delete ' + m.home + ' v ' + m.away + ' and its log?', h('span', { class: 'pqs', text: (sharedNames(m).length ? 'It will also be removed for shared users. ' : '') + 'This action cannot be undone.' })));
         row.appendChild(h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), h('button', { class: 'btn sm danger', text: 'Delete', onclick: function () { removeMatch(m.id); } })));
       }
       plain(); card.appendChild(row);
