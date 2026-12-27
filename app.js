@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 266;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 267;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1762,11 +1762,10 @@
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   window.addEventListener('hashchange', function () { var jm = mailFromUrl(); if (jm) { joinMail = jm; if (S.uid) checkLink(); else { authMode = 'up'; $('aEmail').value = jm; renderAuth(); } return; } if (!linkFromUrl()) return; if (S.uid) checkLink(); else { authMode = 'up'; renderAuth(); } });
-  function firstName() { return ((S.profile && S.profile.display_name) || '').trim().split(' ')[0] || 'Mine'; }
   function groupTabs() {
     var t = h('div', { class: 'gtabs', role: 'tablist', 'aria-label': 'Past matches' }), saved = settings().tabs;
     function rank(g) { var i = saved.indexOf(g.id); return i < 0 ? 999 : i; }  /* a tab that is new goes last */
-    [{ id: 'mine', name: firstName() }].concat(groups, sharedLogs().length ? [{ id: '@me', name: 'Shared with me' }] : []).map(function (g, i) { return { g: g, i: i }; }).sort(function (a, b) { return rank(a.g) - rank(b.g) || a.i - b.i; }).forEach(function (o) {
+    [{ id: 'mine', name: 'All' }].concat(groups, sharedLogs().length ? [{ id: '@me', name: 'Shared with me' }] : []).map(function (g, i) { return { g: g, i: i }; }).sort(function (a, b) { return rank(a.g) - rank(b.g) || a.i - b.i; }).forEach(function (o) {
       var g = o.g;
       t.appendChild(h('button', { role: 'tab', 'data-tab': g.id, 'aria-selected': String(homeTab === g.id), text: g.name, onclick: function () { if (homeTab === g.id) return; homeTab = g.id; grpQ = ''; renderHome(); } }));
     });
@@ -3092,7 +3091,7 @@
     var box = $('tut'), p = TUT[tutI], last = tutI === TUT.length - 1;
     box.textContent = '';
     box.appendChild(h('div', { class: 'mh tuh' }, h('h2', { text: 'How to use Timecode' }), h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: closeTutorial })));
-    var pic = h('div', { class: 'tupic' }); pic.innerHTML = p.pic; var me = pic.querySelector('.tume'); if (me) me.textContent = firstName(); box.appendChild(pic);
+    var pic = h('div', { class: 'tupic' }); pic.innerHTML = p.pic; var me = pic.querySelector('.tume'); if (me) me.textContent = 'All'; box.appendChild(pic);
     var body = h('div', { class: 'tubody' });
     body.appendChild(h('div', { class: 'tustep', text: (tutI + 1) + ' of ' + TUT.length }));
     body.appendChild(h('h2', { class: 'tut', text: p.t }));
