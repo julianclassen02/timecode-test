@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 259;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 260;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -105,6 +105,7 @@
       removedTags: Array.isArray(s.removedTags) ? s.removedTags : [],
       gnotes: typeof s.gnotes === 'string' ? s.gnotes : '',  /* general notes from the home screen */
       share: typeof s.share === 'string' ? s.share : '',  /* group last picked in New match */
+      def: s.def && typeof s.def === 'object' ? s.def : {},  /* match defaults: {comp, et, pens, share, notes}; share is 'none', group ids, or empty for "as last time" */
       tabs: Array.isArray(s.tabs) ? s.tabs : [],  /* order of the Past matches tabs */
       tut: !!s.tut  /* has seen the tutorial */
     };
@@ -518,9 +519,63 @@
   /* ================= account: email, password, delete ================= */
   function openAccount() {
     sPage('account', 'Account', function () { return [
-      sSect('Details', sRow('user', 'Name', (S.profile && S.profile.display_name) || ''), sRow('mail', 'Email', S.email)),
+      sSect('Details', sRow('user', 'Name', (S.profile && S.profile.display_name) || '', changeName), sRow('mail', 'Email', S.email)),
       sSect('Security', sRow('lock', 'Change password', '', changePass)),
-      sSect('', sRow('trash', 'Delete account', '', dropAccount, 'red'))]; });
+      sSect('Your data', sBusy('down', 'Download my data', 'Preparing\u2026', myData)),
+      sSect('', sRow('trash', 'Delete account', '', dropAccount, 'red'))]; }, { sig: function () { return (S.profile && S.profile.display_name) || ''; } });
+  }
+  /* The name others see in groups and on shared logs. */
+  function changeName() {
+    var now = ((S.profile && S.profile.display_name) || '').trim(), cutAt = now.lastIndexOf(' ');
+    var first = h('input', { id: 'nmFirst', autocomplete: 'given-name', maxlength: '40', spellcheck: 'false', value: cutAt < 0 ? now : now.slice(0, cutAt) }), last = h('input', { id: 'nmLast', autocomplete: 'family-name', maxlength: '40', spellcheck: 'false', value: cutAt < 0 ? '' : now.slice(cutAt + 1) });
+    var err = h('div', { class: 'err', role: 'alert' });
+    sPage('name', 'Name', function () { return [h('form', { class: 'mb accf', id: 'nameForm', novalidate: true, onsubmit: function (e) {
+      e.preventDefault(); var a = first.value.replace(/\s+/g, ' ').trim(), b = last.value.replace(/\s+/g, ' ').trim(); if (!a || !b) { err.textContent = 'Enter your first and last name.'; return; }
+      S.profile.display_name = a + ' ' + b; setSettings({}); document.title = tabTitle(); renderAll(); openAccount(); toast('Name saved'); setTimeout(fetchGroups, 1500);
+    } }, h('div', null, h('div', { class: 'label' }, h('label', { for: 'nmFirst', text: 'First name' })), first), h('div', null, h('div', { class: 'label' }, h('label', { for: 'nmLast', text: 'Last name' })), last), err),
+      h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', type: 'submit', form: 'nameForm', text: 'Save' }))]; });
+    ready(first);
+  }
+  /* Everything stored for this account in one zip: the logs as a table, the notes as text, and all of it once more as JSON. */
+  async function allRows(table) {
+    var out = [];
+    for (;;) { var r = await sb.from(table).select('*').eq('user_id', S.uid).order('created_at').order('id').range(out.length, out.length + 999); if (r.error) throw r.error; out = out.concat(r.data); if (r.data.length < 1000) return out; }
+  }
+  async function myData() {
+    try {
+      flush(); for (var i = 0; i < 40 && outbox.length; i++) await new Promise(function (r) { setTimeout(r, 100); });
+      if (outbox.length) return 'Connect to the internet and try again';
+      var got = await Promise.all([allRows('matches'), allRows('events'), sb.rpc('my_groups'), sb.rpc('my_shares')]), ms = got[0], ev = got[1], by = {};
+      if (got[2].error || got[3].error) throw 0;
+      ev.forEach(function (e) { (by[e.match_id] = by[e.match_id] || []).push(e); });
+      var rows = [['Date', 'Competition', 'Home', 'Score', 'Away'].concat(CSV_HEAD)], notes = [], nl = '\r\n';
+      ms.forEach(function (m) {
+        var sc = L.scoreText(m.score), ns = parseNotes(m.notes);
+        csvRows(m, by[m.id] || []).forEach(function (r) { rows.push([m.created_at.slice(0, 10), m.competition, m.home, sc, m.away].concat(r)); });
+        if (ns.length) notes.push(m.home + ' ' + sc + ' ' + m.away + ', ' + longDate(m.created_at) + nl + ns.map(noteLine).join(nl));
+      });
+      var gen = parseNotes(settings().gnotes); if (gen.length) notes.unshift('General notes' + nl + gen.map(noteLine).join(nl));
+      var all = { exported_at: new Date().toISOString(), account: { email: S.email, name: S.profile.display_name, settings: settings() }, matches: ms, log_entries: ev, groups: (got[2].data || []).map(function (g) { return { name: g.name, owner: !!g.owner, admin: !!g.admin }; }), shared_with: got[3].data || {} };
+      saveFile(zipOf([['Logs.csv', csvText(rows)], ['Notes.txt', '\ufeff' + (notes.join(nl + nl) || 'No notes')], ['Everything.json', JSON.stringify(all, null, 2)]]), 'Timecode data ' + longDate(new Date().toISOString()) + '.zip');
+      return null;
+    } catch (e) { return 'Could not get your data. Check your connection.'; }
+  }
+  function noteLine(n) { return [n.tc == null ? '' : tcShort(n.tc), n.min || '', n.t].filter(Boolean).join('  '); }
+  /* A plain zip without compression. */
+  function zipOf(files) {
+    var enc = new TextEncoder(), tab = [], parts = [], dir = [], at = 0, dirLen = 0, t = new Date(), day = (t.getFullYear() - 1980) << 9 | (t.getMonth() + 1) << 5 | t.getDate(), clock = t.getHours() << 11 | t.getMinutes() << 5 | t.getSeconds() >> 1;
+    for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ c >>> 1 : c >>> 1; tab[n] = c >>> 0; }
+    function head(sig, f, extra) {
+      var b = new DataView(new ArrayBuffer(extra ? 46 : 30)), o = extra ? 6 : 4; b.setUint32(0, sig, true); if (extra) b.setUint16(4, 20, true);
+      [20, 2048, 0, clock, day].forEach(function (v, i) { b.setUint16(o + i * 2, v, true); }); [f.crc, f.data.length, f.data.length].forEach(function (v, i) { b.setUint32(o + 10 + i * 4, v, true); }); b.setUint16(o + 22, f.name.length, true);
+      if (extra) b.setUint32(42, f.at, true); return b.buffer;
+    }
+    files.forEach(function (x) {
+      var f = { name: enc.encode(x[0]), data: enc.encode(x[1]), at: at }, crc = 0xFFFFFFFF; for (var i = 0; i < f.data.length; i++) crc = tab[(crc ^ f.data[i]) & 255] ^ crc >>> 8; f.crc = (crc ^ 0xFFFFFFFF) >>> 0;
+      parts.push(head(0x04034b50, f), f.name, f.data); at += 30 + f.name.length + f.data.length; dir.push(head(0x02014b50, f, true), f.name); dirLen += 46 + f.name.length;
+    });
+    var end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, dirLen, true); end.setUint32(16, at, true);
+    return new Blob(parts.concat(dir, end.buffer), { type: 'application/zip' });
   }
   /* Every change asks for the current password first. fields: [id, label, type, autocomplete]; run gets the values and returns an error text or nothing. */
   function accountForm(title, note, fields, word, danger, run, back) {
@@ -993,7 +1048,7 @@
   function openNewMatch() {
     var cr = credits(); if (cr && cr.left <= 0) { openPlans('No sessions left this month'); return; }
     if (cr) otherLive().then(function (o) { if (o) openGuard(openNewMatch); });
-    var d = { id: uuid(), competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice(), shots: [], read: { status: 'idle' } };
+    var df = settings().def, d = { id: uuid(), competition: df.comp || '', has_et: !!df.et, has_pens: !!df.pens, ct: DEF_CT.slice(), shots: [], read: { status: 'idle' } };
     var hm = h('input', { id: 'nmHome', placeholder: 'Home team', autocomplete: 'off' });
     var aw = h('input', { id: 'nmAway', placeholder: 'Away team', autocomplete: 'off' });
     function go() {
@@ -1090,15 +1145,15 @@
       h('div', { class: 'nmrow' }, h('div', { class: 'nmlab' }, h('span', { text: 'Lineups' })), zone, fileIn));
     if (groups.length && (!credits() || credits().share)) {
       /* starts as it was left last time; with only one group there is nothing to choose */
-      var last = settings().share.split(',').filter(groupById), pick = last.length ? last : groups.length === 1 ? [groups[0].id] : [];
+      var fixed = (df.share || '').split(',').filter(groupById), last = df.share === 'none' ? [] : fixed.length ? fixed : settings().share.split(',').filter(groupById), pick = last.length ? last : groups.length === 1 ? [groups[0].id] : [];
       var gp = groupPick(pick, function (ids) { pick = ids; keep(); }, 'Choose groups'); gp.id = 'nmGroups';
       var on = h('input', { type: 'checkbox', class: 'switch', id: 'nmShare', checked: last.length > 0, onchange: function () { keep(); if (on.checked && !pick.length) gp.open(); } });
-      var nt = h('input', { type: 'checkbox', class: 'switch', id: 'nmNotes', onchange: function () { keep(); } });
+      var nt = h('input', { type: 'checkbox', class: 'switch', id: 'nmNotes', checked: !!df.notes && last.length > 0, onchange: function () { keep(); } });
       var keep = function (first) {
         if (!on.checked) nt.checked = false; nt.disabled = !on.checked; gp.off(!on.checked);
         d.group_ids = on.checked ? pick.slice() : []; d.share_notes = nt.checked;
         d.shareBad = function () { if (!on.checked || pick.length) return false; gp.open(); return true; };
-        if (!first) setSettings({ share: d.group_ids.join(',') });
+        if (!first && !df.share) setSettings({ share: d.group_ids.join(',') });
       };
       keep(true);
       body.insertBefore(h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: 'Share' }),
@@ -1486,7 +1541,7 @@
       if (!r.ok) { mk.disabled = false; toast(/too_many/.test(r.why) ? 'You have reached 20 groups' : /bad_email/.test(r.why) ? 'Check the email addresses' : /full/.test(r.why) ? 'A group can have up to 50 people' : 'Could not create the group. Check your connection.'); return; }
       if (n) mailInvites(r.data);
       if (link) {
-        var t = await groupCall('group_link', { gid: r.data, make: true }); grpNew = null; await fetchGroups(); if (!setHas('newgroup')) return; openGroup(r.data); setTimeout(function () { sDrop('newgroup'); }, 400);
+        var t = await groupCall('group_link', { gid: r.data, make: true }); grpNew = null; await fetchGroups(); if (!setHas('newgroup')) return; openGroup(r.data); setTimeout(function () { sDrop('newgroup'); }, 520);
         if (t.ok) copyLink(t.data, name + ' created, link copied'); else toast(name + ' created. Could not make the link, try again.'); return;
       }
       grpNew = null; await fetchGroups(); if (setHas('newgroup')) openGroups(); toast(name + ' created' + (n ? ', ' + n + ' invited' : ''));
@@ -1803,17 +1858,20 @@
   function longDate(iso) { try { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return ''; } }
   function fileName(x, score, ext) { return (x.home + ' ' + score + ' ' + x.away + ' ' + longDate(x.created_at)).replace(/\u2013/g, '-').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.' + ext; }
   function isBreak(r) { return r.min_label === L.BREAK[r.period] && r.period !== 'p'; }
-  function exportCsv(x, events, score) {
+  var CSV_HEAD = ['Timecode', 'Minute', 'Team', 'Name', 'Description', 'Clip'];
+  function csvRows(x, events) {
+    return events.map(function (r) {
+      if (r.kind === 'marker') return [tcShort(r.tc), isBreak(r) || r.min_label === '-' ? '' : r.min_label, '', '', r.what, r.evs || ''];
+      return [r.tc == null ? '' : tcShort(r.tc), r.min_label === '-' ? '' : r.min_label, r.team === 0 ? x.home : r.team === 1 ? x.away : '', r.who, r.what, r.evs || ''];
+    });
+  }
+  function csvText(rows) {
     /* spreadsheets set to a decimal comma expect semicolons between the columns */
     var sep = (1.1).toLocaleString().indexOf(',') > 0 ? ';' : ',';
     function cell(v) { v = String(v == null ? '' : v); if (/^([=@\t]|[+\-].)/.test(v)) v = "'" + v; return /[",;\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }  /* never lets a description run as a formula */
-    var rows = [['Timecode', 'Minute', 'Team', 'Name', 'Description', 'Clip']];
-    events.forEach(function (r) {
-      if (r.kind === 'marker') rows.push([tcShort(r.tc), isBreak(r) || r.min_label === '-' ? '' : r.min_label, '', '', r.what, r.evs || '']);
-      else rows.push([r.tc == null ? '' : tcShort(r.tc), r.min_label === '-' ? '' : r.min_label, r.team === 0 ? x.home : r.team === 1 ? x.away : '', r.who, r.what, r.evs || '']);
-    });
-    saveFile(new Blob(['\ufeff' + rows.map(function (r) { return r.map(cell).join(sep); }).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), fileName(x, score, 'csv'));
+    return '\ufeff' + rows.map(function (r) { return r.map(cell).join(sep); }).join('\r\n') + '\r\n';
   }
+  function exportCsv(x, events, score) { saveFile(new Blob([csvText([CSV_HEAD].concat(csvRows(x, events)))], { type: 'text/csv;charset=utf-8' }), fileName(x, score, 'csv')); }
   /* The PDF maker and its fonts are only fetched the first time someone exports one. */
   var pdfKit = null;
   function loadPdfKit() {
@@ -2984,7 +3042,7 @@
     return s.firstChild;
   }
   var TUT = [
-    { t: 'Start a match', d: 'Press <b>New match</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting XIs and subs are imported in a few seconds.',
+    { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>New match</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting XIs and subs are imported in a few seconds.',
       pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>Brentford</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>Newcastle</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry. If the timecode differs from EVS, click it to sync.',
@@ -3003,11 +3061,11 @@
     { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your team by email. Shared logs and notes can be viewed by everyone in the group.',
       pic: '<div class="tuc tugp"><div class="tugh"><span class="tume"></span><span class="on">Euros 2028</span></div><div class="tugs">Euros</div><div class="tugr"><span class="tutc f">1 Jul</span><span class="tug1"><span class="tud sm" style="background:#8a8a8a"></span>Germany</span><b>2\u20131</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 1</span></div><div class="tugr"><span class="tutc f">25 Jun</span><span class="tug1"><span class="tud sm" style="background:#c8323c"></span>Spain</span><b>0\u20130</b><span class="tug2">England<span class="tud sm" style="background:#b9c4d6"></span></span><span class="tugb">User 2</span></div><div class="tugr"><span class="tutc f">17 Jun</span><span class="tug1"><span class="tud sm" style="background:#e0a62a"></span>Belgium</span><b>1\u20132</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 3</span></div></div>' }
   ];
-  var tutI = 0, tutFirst = false;
+  var tutI = 0, tutFirst = false, tutStay = false;
   function tutOpen() { return !$('tutScrim').hidden; }
-  function openTutorial(first) {
-    closeSettings(); if (notesOpen()) closeNotes();
-    tutI = 0; tutFirst = !!first; renderTut(); $('tutScrim').hidden = false;
+  function openTutorial(first, stay) {  /* stay: over Settings, which is there again afterwards */
+    if (!stay) closeSettings(); if (notesOpen()) closeNotes();
+    tutI = 0; tutFirst = !!first; tutStay = !!stay; renderTut(); $('tutScrim').hidden = false;
     setTimeout(function () { var n = $('tutNext'); if (n) n.focus(); }, 30);
   }
   function closeTutorial() {
@@ -3032,7 +3090,7 @@
       dots,
       h('div', { class: 'tunav' },
         tutI ? h('button', { class: 'btn', text: 'Back', onclick: function () { tutI--; renderTut(); $('tutNext').focus(); } }) : null,
-        h('button', { class: 'btn primary', id: 'tutNext', text: last ? 'Get started' : 'Next', onclick: function () { if (last) closeTutorial(); else { tutI++; renderTut(); $('tutNext').focus(); } } }))));
+        h('button', { class: 'btn primary', id: 'tutNext', text: last ? (tutStay ? 'Done' : 'Get started') : 'Next', onclick: function () { if (last) closeTutorial(); else { tutI++; renderTut(); $('tutNext').focus(); } } }))));
   }
   function bindTutorial() {
     $('helpBtn').addEventListener('click', function () { openTutorial(false); });
@@ -3233,7 +3291,7 @@
     groups: '<circle cx="9" cy="8" r="3.200"/><path d="M3 19c.5-3.300 2.900-5 6-5s5.500 1.700 6 5M15.500 5.200a3.200 3.200 0 0 1 0 5.700M17.500 14.300c2 .7 3.200 2.300 3.500 4.700"/>', theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
     keys: '<rect x="3" y="6.500" width="18" height="11" rx="2"/><path d="M7 10.500h.01M11 10.500h.01M15 10.500h.01M8.500 14h7"/>', fb: '<path d="M4 5.500h16v11H11l-4.500 3.500v-3.500H4z"/>', mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="2"/><path d="m4.500 7 7.500 6 7.500-6"/>',
     doc: '<path d="M6.500 3.500h7l4 4v13h-11zM13.500 3.500v4h4M9.500 12.500h5M9.500 16h5"/>', lock: '<rect x="5.500" y="10.500" width="13" height="9" rx="2"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>', trash: '<path d="M4.500 6.500h15M9.500 6.500v-2h5v2M6.500 6.500l.8 13h9.400l.8-13M10.200 10v6M13.800 10v6"/>',
-    out: '<path d="M10 4.500H5.500v15H10M14.500 8l4 4-4 4M18.500 12H9.500"/>', info: '<circle cx="12" cy="12" r="8.200"/><path d="M12 11v5M12 8h.01"/>', chart: '<path d="M4.500 19.500h15M7 16v-5M12 16V6M17 16v-8"/>', plus: '<path d="M12 5.500v13M5.500 12h13"/>',
+    out: '<path d="M10 4.500H5.500v15H10M14.500 8l4 4-4 4M18.500 12H9.500"/>', info: '<circle cx="12" cy="12" r="8.200"/><path d="M12 11v5M12 8h.01"/>', chart: '<path d="M4.500 19.500h15M7 16v-5M12 16V6M17 16v-8"/>', plus: '<path d="M12 5.500v13M5.500 12h13"/>', down: '<path d="M12 4.500v10.500M7.500 11l4.500 4.500 4.500-4.500M4.500 19.500h15"/>', help: '<circle cx="12" cy="12" r="8.200"/><path d="M9.700 9.700a2.400 2.400 0 0 1 4.600.9c0 1.600-2.300 1.900-2.300 3.300M12 16.500h.01"/>', ball: '<rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="M12 5.500v13"/><circle cx="12" cy="12" r="2.600"/>',
     receipt: '<path d="M6 3.500h12v17l-2.400-1.600-2.400 1.600-2.400-1.600-2.400 1.600L6 20.500zM9.500 8.500h5M9.500 12.500h5"/>', x: '<path d="M7 7l10 10M17 7 7 17"/>', go: '<path d="m9 5 7 7-7 7"/>', back: '<path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/>' };
   function sIcon(n, cls) { var e = h('span', { class: cls || 'si', 'aria-hidden': 'true' }); e.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (cls ? 2 : 1.7) + '" stroke-linecap="round" stroke-linejoin="round">' + S_ICONS[n] + '</svg>'; return e; }
   function sRow(icon, text, value, go, cls, bare) {  /* go: a function, or the address of a page outside the app */
@@ -3245,7 +3303,7 @@
   function sBusy(icon, text, busy, act) {
     var r = sRow(icon, text, '', async function () {
       var v = r.querySelector('.sv'), reset = function () { r.disabled = false; v.textContent = ''; }; r.disabled = true; v.textContent = busy; var bad = await act();
-      if (bad) { reset(); toast(bad); } else if (away && !away.btn) { away.btn = r; away.reset = reset; setTimeout(reset, 3000); }
+      if (bad || bad === null) { reset(); if (bad) toast(bad); } else if (away && !away.btn) { away.btn = r; away.reset = reset; setTimeout(reset, 3000); }
     }); return r;
   }
   function sSect(label) { var b = h('div', { class: 'scard' }); for (var i = 1; i < arguments.length; i++) if (arguments[i]) b.appendChild(arguments[i]); return h('section', { class: 'ssec' }, label ? h('div', { class: 'label', text: label }) : null, b); }
@@ -3257,7 +3315,11 @@
     var col = h('div', { class: 'scl' }); l.make().forEach(function (x) { if (x) col.appendChild(x); });
     sb = h('div', { class: 'sb' }, col); pg.appendChild(sb); sb.scrollTop = top;
   }
-  function sMove(el, from, to) { if (el.animate && !calm()) el.animate([from, to], { duration: 350, easing: GLIDE }); }
+  /* The movement of iPhone's own pages, measured from a recording: a spring that is nearly there after a quarter of a second and at rest after half a second. */
+  var PUSH = 'linear(0, 0.074, 0.223, 0.385, 0.53, 0.65, 0.745, 0.817, 0.87, 0.908, 0.936, 0.956, 0.969, 0.979, 0.986, 0.99, 0.994, 0.996, 0.997, 0.998, 0.999, 0.999, 1, 1, 1, 1)';
+  if (!(window.CSS && CSS.supports && CSS.supports('transition-timing-function', PUSH))) PUSH = GLIDE;
+  document.documentElement.style.setProperty('--push', PUSH);
+  function sMove(el, from, to) { if (el.animate && !calm()) el.animate([from, to], { duration: 500, easing: PUSH }); }
   function sX(p) { return p ? 'translateX(' + p + '%)' : 'none'; }
   function sCover(l, p) { var u = sStack[sStack.indexOf(l) - 1]; l.dim.style.opacity = p; if (u) u.el.style.transform = sX(-25 * p); }  /* p: how far a page covers the one before */
   function sRest(l) { l.W = l.el.clientWidth; if (TOUCH) l.el.scrollLeft = l.W; }
@@ -3277,7 +3339,7 @@
     var u = sStack[sStack.length - 1], l = { key: key, title: title, make: make, o: o || {}, el: h('div', { class: 'lay' }), pg: h('section'), dim: u ? h('div', { class: 'sdim' }) : $('settingsDim') };
     sFill(l); l.el.appendChild(l.pg); if (u) $('settings').appendChild(l.dim); $('settings').appendChild(l.el); sStack.push(l); sCover(l, 1); sRest(l);
     if (u) { u.el.inert = true; sMove(l.pg, { transform: sX(100) }, { transform: 'none' }); sMove(l.dim, { opacity: 0 }, { opacity: 1 }); sMove(u.el, { transform: 'none' }, { transform: sX(-25) }); }
-    setTimeout(function () { sLive(l); }, 400);
+    setTimeout(function () { sLive(l); }, 500);
   }
   function sPop(at) {  /* back to page number at, or one page */
     if (sStack.length < 2) return; if (at == null) at = sStack.length - 2;
@@ -3285,7 +3347,7 @@
     var a = document.activeElement; if (a && l.el.contains(a)) a.blur();
     l.el.onscroll = null; l.el.classList.remove('live'); if (TOUCH) l.el.scrollLeft = l.W; l.el.inert = true; l.el.style.pointerEvents = 'none'; l.pg.style.transform = sX(100); l.dim.style.opacity = 0; u.el.style.transform = 'none'; u.el.inert = false;
     sMove(l.pg, { transform: 'none' }, { transform: sX(100) }); sMove(l.dim, { opacity: 1 }, { opacity: 0 }); sMove(u.el, { transform: sX(-25) }, { transform: 'none' });
-    setTimeout(function () { l.el.remove(); l.dim.remove(); }, calm() ? 0 : 340); sRedraw();
+    setTimeout(function () { l.el.remove(); l.dim.remove(); }, calm() ? 0 : 500); sRedraw();
   }
   window.addEventListener('resize', function () { if (setOpen()) sStack.forEach(sRest); });  /* turned */
   function sDrop(key) { sStack.forEach(function (l, i) { if (l.key === key && i && i < sStack.length - 1) { l.el.onscroll = null; l.el.remove(); l.dim.remove(); sStack.splice(i, 1); } }); }
@@ -3293,12 +3355,12 @@
 
   function openSettings() {
     var sc = $('settingsScrim'); sStack = []; $('settings').textContent = ''; sc.classList.remove('gone'); sc.hidden = false;
-    sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, invites.length, effTheme(), settings().useHk, S.profile && S.profile.display_name]); } });
+    sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, invites.length, effTheme(), settings().useHk, settings().def.comp, S.profile && S.profile.display_name]); } });
     fetchUsage();
   }
   function closeSettings() {
     if (!setOpen()) return; var a = document.activeElement; if (a && $('settings').contains(a)) a.blur();
-    $('settingsScrim').hidden = true; renderAll(); setTimeout(function () { if (!setOpen()) { sStack = []; $('settings').textContent = ''; } }, 450);
+    $('settingsScrim').hidden = true; renderAll(); setTimeout(function () { if (!setOpen()) { sStack = []; $('settings').textContent = ''; } }, 550);
   }
   function usd(n) { return '$' + Number(n).toFixed(2); }
   function planLine() {
@@ -3311,8 +3373,9 @@
       sSect('Account', sRow('user', 'Account', (S.profile && S.profile.display_name) || '', openAccount),
         !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
         sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : groups.length ? String(groups.length) : '', openGroups)),
-      sSect('App', sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys)),
-      sSect('Help', sRow('fb', 'Feedback', '', openFeedback), sRow('mail', 'Contact support', '', 'mailto:support@timecodelog.com')),
+      sSect('App', sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
+        PHONE ? null : sRow('ball', 'Match defaults', settings().def.comp || '', openDefaults)),
+      sSect('Help', sRow('help', 'How to use Timecode', '', function () { openTutorial(false, true); }), sRow('fb', 'Feedback', '', openFeedback), sRow('mail', 'Contact support', '', 'mailto:support@timecodelog.com')),
       sSect('About', sRow('doc', 'Terms of Service', '', 'terms.html'), sRow('lock', 'Privacy Policy', '', 'privacy.html'), sRow('info', 'Version', '(beta) ' + (APP_VERSION / 10).toFixed(1))),
       sSect('', sRow('out', 'Sign out', '', function (e) { leave(e.currentTarget.querySelector('.st')); }, '', true)),
       h('p', { class: 'scopy', text: '\u00a9 2026 Julian Classen' })];
@@ -3341,6 +3404,22 @@
         var on = !!settings().useHk === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ useHk: o[0] }); renderAll(); sRedraw(); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
       }))), h('section', { class: 'ssec' + (settings().useHk ? '' : ' faded') }, h('div', { class: 'label', text: locked ? 'Names locked during a match' : 'Names' }), h.apply(null, ['div', { class: 'hkgrid' }].concat(names)))];
     }, { sig: function () { return String(!!settings().useHk); } });
+  }
+  /* What New match starts with. It can still be changed there for each match. */
+  function openDefaults() {
+    var df = Object.assign({}, settings().def), save = function () { setSettings({ def: Object.assign({}, df) }); };
+    var f = { competition: df.comp || '', has_et: !!df.et, has_pens: !!df.pens }, comp = compFields(f, function () { df.comp = f.competition; df.et = f.competition ? f.has_et : false; df.pens = f.competition ? f.has_pens : false; save(); if (!f.competition) comp.querySelectorAll('.switch').forEach(function (b) { b.checked = false; }); }, null);
+    comp.removeAttribute('style'); comp.className = 'nmcomp sdef';
+    var c = credits(), may = groups.length && (!c || c.share);
+    sPage('defaults', 'Match defaults', function () {
+      var ids = (df.share || '').split(',').filter(groupById), none = df.share === 'none', nt = h('input', { type: 'checkbox', class: 'switch', checked: !!df.notes, onchange: function (e) { df.notes = e.target.checked; save(); } });
+      function opt(text, on, pick) { return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { pick(); save(); sRedraw(); } }, h('span', { class: 'st', text: text }), h('span', { class: 'sv' }), on ? planTick() : null); }
+      return [h('section', { class: 'ssec' }, h('div', { class: 'label', text: 'Competition' }), comp),
+        may ? sSect.apply(null, ['Share logs', opt('Same as last match', !none && !ids.length, function () { df.share = ''; }), opt('Don\u2019t share', none, function () { df.share = 'none'; df.notes = false; })].concat(groups.map(function (g) {
+          var on = ids.indexOf(g.id) >= 0; return opt(g.name, on, function () { df.share = (on ? ids.filter(function (x) { return x !== g.id; }) : ids.concat(g.id)).join(','); });
+        }))) : null,
+        may && !none ? h('label', { class: 'gadm' }, nt, 'Add notes') : null];
+    }, { sig: function () { return JSON.stringify([df.share, groups.map(function (g) { return [g.id, g.name]; })]); } });
   }
   function openFeedback() {
     var fb = h('textarea', { maxlength: '500', placeholder: 'Bugs, improvements\u2026', 'aria-label': 'Feedback' });
