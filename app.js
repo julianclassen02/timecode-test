@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 240;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 241;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2882,12 +2882,14 @@
     pageDepth = depth;
   }
   function toSettings() {
-    $('modalScrim').hidden = true; $('modalScrim').classList.add('cut'); $('settingsScrim').classList.remove('under'); pageDepth = 0;
+    $('modalScrim').hidden = true; $('modalScrim').classList.add('cut'); $('settingsScrim').classList.remove('under', 'paged'); pageDepth = 0;
     Array.prototype.forEach.call($('settings').children, function (c) { slideIn(c.classList.contains('mh') ? c.firstChild : c, -10); });
   }
   function openModal(title, body, footer, page) {
     var m = $('modal'), sc = $('modalScrim'), open = !sc.hidden, from = open && !page && [m.offsetWidth, m.offsetHeight, m.firstChild ? m.firstChild.textContent : ''], under = !$('settingsScrim').hidden;
-    sc.classList.toggle('over', under); sc.classList.toggle('cut', under); if (under) $('settingsScrim').classList.add('under'); m.style.height = '';
+    sc.classList.toggle('over', under); sc.classList.toggle('cut', under); if (under) { $('settingsScrim').classList.add('under');
+      /* under a page the Settings window itself stays drawn, only its contents go: an iPhone paints the window later than the contents sliding in, which let the screen behind show through */
+      $('settingsScrim').classList.toggle('paged', !!page); } m.style.height = '';
     if (from) Promise.resolve().then(function () {  /* once the caller has set its size */
       if (!m.animate || calm() || sc.hidden) return; var w = m.offsetWidth, ht = m.offsetHeight, o = { duration: 190, easing: 'cubic-bezier(.2,.7,.3,1)' };
       if (Math.abs(w - from[0]) > 1 || Math.abs(ht - from[1]) > 1) m.animate([{ width: from[0] + 'px', height: from[1] + 'px', maxHeight: 'none', overflow: 'hidden' }, { width: w + 'px', height: ht + 'px', maxHeight: 'none', overflow: 'hidden' }], o);
@@ -2904,7 +2906,7 @@
   function closeModal() {
     var page = $('modal').classList.contains('page'), set = !$('settingsScrim').hidden; $('modalScrim').hidden = true; summaryOpen = false; pageDepth = 0;
     /* closing a page closes Settings with it; after any other pop-up Settings is there again */
-    if (set && page) { $('modalScrim').classList.remove('cut'); closeSettings(); } else if (set) $('settingsScrim').classList.remove('under');
+    if (set && page) { $('modalScrim').classList.remove('cut'); closeSettings(); } else if (set) $('settingsScrim').classList.remove('under', 'paged');
     if (tutAfter) { tutAfter = false; if (S.uid && !settings().tut && !match()) openTutorial(true); } }
   /* Read-only review of a past match, shown over whatever screen the AP was on. Close with the x (or Esc) to return there. */
   var summaryOpen = false;
@@ -3011,7 +3013,7 @@
   });
 
 
-  function openSettings() { renderSettings(); $('settingsScrim').classList.remove('under'); $('settingsScrim').hidden = false; }
+  function openSettings() { renderSettings(); $('settingsScrim').classList.remove('under', 'paged'); $('settingsScrim').hidden = false; }
   function closeSettings() { $('settingsScrim').hidden = true; renderAll(); }
   /* The same click-or-drag box as the New match pop-up. Dropping screenshots here re-reads the lineups for this match. */
   function bbcLink() {
