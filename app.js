@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 287;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 288;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1920,10 +1920,15 @@
     row.ontouchstart = function () { swiped = row; };
     row.onscroll = function () { if (row === swiped && row.scrollLeft >= 12) shutRows(row); };  /* not a row that is only sliding back */
   }
+  /* Back at once, with a short slide drawn over it: the system's own smooth scrolling takes too long. */
+  function slideShut(r) {
+    var x = r.scrollLeft; r.scrollLeft = 0; if (calm() || !r.animate) return;
+    Array.prototype.forEach.call(r.children, function (c) { c.animate([{ transform: 'translateX(' + -x + 'px)' }, { transform: 'none' }], { duration: 110, easing: 'ease-out' }); });
+  }
   function shutRows(but) {
     document.querySelectorAll('.prow.swipe,.prow.asking').forEach(function (r) {
       if (r === but) return;
-      if (r.classList.contains('asking')) { if (r.shut) r.shut(); } else if (r.scrollLeft > 0) r.scrollTo({ left: 0, behavior: 'smooth' });
+      if (r.classList.contains('asking')) { if (r.shut) r.shut(); } else if (r.scrollLeft > 0) slideShut(r);
     });
   }
   /* ================= export a finished log ================= */
