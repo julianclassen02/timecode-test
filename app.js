@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 286;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 287;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1188,7 +1188,7 @@
     win.ondrop = function (e) { e.preventDefault(); zone.classList.remove('over'); addShots(e.dataTransfer.files); };
     ready(hm);
   }
-  /* The Share section of New match and Scan log. It starts as it was left last time, or as set in Match defaults. notes: with the box for sharing match notes. */
+  /* The Share section of New match and Scan paper logs. It starts as it was left last time, or as set in Match defaults. notes: with the box for sharing match notes. */
   function shareRow(d, sp, df, notes) {
     var gs = sportGroups(sp), inSp = function (id) { return gs.some(function (g) { return g.id === id; }); };
     if (!gs.length || (credits() && !credits().share)) return null;
@@ -1233,7 +1233,7 @@
   function scanBox() {
     var ic = scanIcon(); ic.className = 'ncplus';
     var b = h('button', { class: 'newcard scanb' + (noScans() ? ' locked' : ''), type: 'button', onclick: function () { startScan(); } }, ic,
-      h('span', { class: 'nctext' }, h('span', { class: 'nct', text: 'Scan log' }), h('span', { class: 'ncs', text: TOUCH ? 'Turn a paper log into a digital one' : 'Drop photos of a paper log here or click to upload' })));
+      h('span', { class: 'nctext' }, h('span', { class: 'nct', text: 'Scan paper logs' }), h('span', { class: 'ncs', text: TOUCH ? 'Turn a paper log into a digital one' : 'Drop photos of a paper log here or click to upload' })));
     if (TOUCH) return b;
     b.addEventListener('dragover', function (e) { e.preventDefault(); b.classList.add('over'); });
     b.addEventListener('dragleave', function (e) { if (!b.contains(e.relatedTarget)) b.classList.remove('over'); });
@@ -1341,7 +1341,7 @@
     var body = h('div', { class: 'nmx scx' }, box('Pages', strip),
       box('Teams', h('div', { class: 'nmteams' }, teamBox(d, hm, 0, 'Home team colour'), h('span', { class: 'nmv', text: 'vs' }), teamBox(d, aw, 1, 'Away team colour'))),
       h('div', { class: 'scduo nmcomp' }, box('Competition', cf), box('Date', h('div', { class: 'cfield' }, day))), shareRow(d, d.sport, own('def', d.sport), false));
-    openModal('Scan log', body, [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), go]);
+    openModal('Scan paper logs', body, [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), go]);
     $('modal').style.width = 'min(600px,calc(100% - 32px))'; $('modal').style.overflow = 'visible'; $('modal').classList.add('nmmodal');
     drawPages(); addPages(files);
     /* photos can be dropped anywhere on the window */
@@ -3158,7 +3158,7 @@
            '<svg class="tuarrow" viewBox="0 0 100 50" fill="none"><path d="M92 9 C 66 9, 40 18, 20 34" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path d="M21 25 L18 36 L29 37" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="tubench"><div class="tubl tudrag"><span class="tup sm">19</span>' + (rg ? 'Harris' : 'Schade') + '</div><div class="tubl"><span class="tup sm">' + (rg ? 21 : 14) + '</span>' + (rg ? 'Ellis' : 'Lewis-Potter') + '</div><div class="tubl"><span class="tup sm">23</span>' + (rg ? 'Marsh' : 'Yarmoliuk') + '</div></div></div>' },
     { t: 'Notes', d: TOUCH ? 'Tap the <b>pencil</b> to open your notes: each line records the timecode as you start typing. Tap <b>Close notes</b> to return to log screen.' : 'Press <b>Esc</b> to open your notes: each line records the timecode as you start typing. Press <b>Esc</b> again to close notes and return to log screen.',
       pic: '<div class="tuc tunt"><div class="tuesc"><kbd>Esc</kbd></div><div class="tunotes"><div class="tunr' + (rg ? ' nm' : '') + '"><span class="tutc f">20:09:12</span>' + (rg ? '' : '<span class="tumin f">18\'</span>') + '<span>' + (rg ? 'Blitz defence up fast, space in behind' : 'Defensive line too high, space in behind') + '</span></div><div class="tunr' + (rg ? ' nm' : '') + '"><span class="tutc f">20:15:40</span>' + (rg ? '' : '<span class="tumin f">24\'</span>') + '<span>' + (rg ? 'Winning the breakdown, three turnovers' : 'High press working, three turnovers') + '</span></div><div class="tunr' + (rg ? ' nm' : '') + '"><span class="tutc f">20:21:03</span>' + (rg ? '' : '<span class="tumin f">30\'</span>') + '<span>' + (rg ? 'Check TMO angle for the grounding' : 'Check VAR angle for the handball') + '</span></div></div></div>' },
-    { t: 'Scan a paper log', d: (TOUCH ? 'Tap' : 'Press') + ' <b>Scan log</b> and add photos of a handwritten log. It is turned into a digital log, and anything unclear is marked for you to check before saving. All pages of one log count as <b>one scan</b>.',
+    { t: 'Scan a paper log', d: (TOUCH ? 'Tap' : 'Press') + ' <b>Scan paper logs</b> and add photos of a handwritten log. It is turned into a digital log, and anything unclear is marked for you to check before saving. All pages of one log count as <b>one scan</b>.',
       pic: '<div class="tuc tuscn"><div class="tupap"><i></i><i></i><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h32M28 3.500l7 6.500-7 6.500"/></svg><div class="tunotes">' +
         [['20:14:07', rg ? 'Harris' : 'Schade', rg ? 'Line break' : 'Chance', '112'], ['20:17:3<em>?</em>', rg ? 'Ward' : 'Igor Thiago', rg ? 'Turnover won' : 'Shot saved', '113'], ['20:21:40', 'Barnes', rg ? 'Try' : 'Goal', '114']].map(function (x) { return '<div class="tuscr"><span class="tutc">' + x[0] + '</span><span>' + x[1] + '</span><span>' + x[2] + '</span><span class="tuclipn">' + x[3] + '</span></div>'; }).join('') + '</div></div>' },
     { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your team by email. Shared logs and notes can be viewed by everyone in the group.',
