@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 281;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 282;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2991,7 +2991,7 @@
       }
       function ask() {
         row.textContent = ''; row.classList.remove('swipe'); row.classList.add('asking');
-        row.appendChild(h('span', { class: 'pq' }, 'Delete ' + m.home + ' v ' + m.away + ' and its log?', h('span', { class: 'pqs', text: (sharedNames(m).length ? 'It will also be removed for shared groups & users. ' : '') + 'This action cannot be undone.' })));
+        row.appendChild(h('span', { class: 'pq' }, 'Delete this log entry?', h('span', { class: 'pqs', text: (sharedNames(m).length ? 'It will also be removed for shared groups & users. ' : '') + 'This action cannot be undone.' })));
         row.appendChild(h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), h('button', { class: 'btn sm danger', text: 'Delete', onclick: function () { removeMatch(m.id); } })));
       }
       plain(); card.appendChild(row);
