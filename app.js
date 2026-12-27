@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 265;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 266;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1811,23 +1811,20 @@
     box.textContent = '';
     if (!all) { box.appendChild(h('div', { class: 'pempty', text: failed ? 'Could not load these logs. Check your connection.' : 'Loading\u2026' })); return; }
     var list = findMatches(all);
-    var cnt = document.querySelector('.phead .pcount'); if (cnt) cnt.textContent = String(list.length);
     if (!list.length) { box.appendChild(h('div', { class: 'pempty', text: all.length ? 'No matches found' : 'No shared logs yet' })); return; }
-    var lastMonth = '';
+    var card = null;
     list.forEach(function (m) {
-      var mon = new Date(m.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-      if (mon !== lastMonth) { box.appendChild(h('div', { class: 'pmonth', text: mon })); lastMonth = mon; }
+      card = monthCard(box, m, card);
       function pre() { loadEvents(m.id, true).catch(function () {}); }
-      var row = h('div', { class: 'prow' }), my = m.mine && homeTab !== '@me' ? S.matches.filter(function (y) { return y.id === m.id; })[0] : null, own = SCAN && my && toCheck(my) ? my : null, gid = homeTab; box.appendChild(row);
+      var row = h('div', { class: 'prow' }), my = m.mine && homeTab !== '@me' ? S.matches.filter(function (y) { return y.id === m.id; })[0] : null, own = SCAN && my && toCheck(my) ? my : null, gid = homeTab; card.appendChild(row);
       function plain() {
-        row.textContent = ''; row.classList.remove('asking');
-        row.appendChild(h('button', { class: 'pmain gmain', title: 'View log', onclick: function () { if (own) reopenCheck(own); else openSummary(m); }, onpointerenter: pre, onfocus: pre },
-        h('span', { class: 'pdate mono', text: fmtDate(m.created_at) }), matchCell(m), h('span', { class: 'pcomp', text: m.competition || '' }), h('span', { class: 'pby', title: 'Logged by ' + m.by, text: own ? '' : m.mine ? 'You' : m.by }, own ? h('span', { class: 'tochk', text: 'To check' }) : null), h('span', { class: 'peye' }, eyeIcon())));
-        row.appendChild(homeTab === '@me' ? h('button', { class: 'pdel', 'aria-label': 'Remove from my list', title: 'Remove from my list', text: '\u00d7', onclick: ask }) : my ? h('button', { class: 'pdel', 'aria-label': 'Remove from group', title: 'Remove from group', text: '\u00d7', onclick: askGroup }) : h('span'));
+        row.textContent = ''; row.classList.remove('asking', 'swipe');
+        row.appendChild(h.apply(null, ['button', { class: 'pmain', title: 'View log', onclick: function () { if (own) reopenCheck(own); else openSummary(m); }, onpointerenter: pre, onfocus: pre }].concat(matchMain(m, m.mine ? 'You' : m.by, own ? 'To check' : ''))));
+        if (homeTab === '@me') rowDel(row, 'Remove from my list', ask); else if (my) rowDel(row, 'Remove from group', askGroup);
       }
       /* only your own logs: it leaves this group and stays in your Past matches */
       function askGroup() {
-        var gn = (groupById(gid) || {}).name || 'this group'; row.textContent = ''; row.classList.add('asking');
+        var gn = (groupById(gid) || {}).name || 'this group'; row.textContent = ''; row.classList.remove('swipe'); row.classList.add('asking');
         row.appendChild(h('span', { class: 'pq' }, 'Remove ' + m.home + ' v ' + m.away + ' from ' + gn + '?'));
         row.appendChild(h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), h('button', { class: 'btn sm danger', text: 'Remove', onclick: function () {
           my.group_ids = (my.group_ids || []).filter(function (y) { return y !== gid; }); saveMatch(my);
@@ -1835,7 +1832,7 @@
         } })));
       }
       function ask() {
-        row.textContent = ''; row.classList.add('asking');
+        row.textContent = ''; row.classList.remove('swipe'); row.classList.add('asking');
         row.appendChild(h('span', { class: 'pq', text: 'Remove ' + m.home + ' v ' + m.away + ' from your list?' }));
         row.appendChild(h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), h('button', { class: 'btn sm danger', text: 'Remove', onclick: async function () {
           var r = await groupCall('drop_shared', { mid: m.id }); if (!r.ok) { plain(); toast('Could not remove it. Check your connection.'); return; }
@@ -1845,8 +1842,27 @@
       plain();
     });
   }
-  function matchCell(m) {
-    return h('span', { class: 'pmatch' }, h('span', { class: 'pteam ph' }, h('i', { class: 'pdot', style: 'background:' + ctColor(teamCt(m, 0)) }), h('span', { class: 'ptn', text: m.home })), h('b', { class: 'pscore', text: L.scoreText(m.score) }), h('span', { class: 'pteam pa' }, h('span', { class: 'ptn', text: m.away }), h('i', { class: 'pdot', style: 'background:' + ctColor(teamCt(m, 1)) })));
+  /* What a row of Past matches shows: on an iPhone the date and the two teams under each other, otherwise the two teams either side of the score with date and competition below. tag: "To check", by: who logged it (groups). */
+  function matchMain(m, by, tag, icons) {
+    function dot(i) { return h('i', { class: 'pdot', style: 'background:' + ctColor(teamCt(m, i)) }); }
+    var d = new Date(m.created_at), ok = !isNaN(d), sc = m.score || {}, g = [Number(sc.h) || 0, Number(sc.a) || 0], pk = sc.ph || sc.pa ? [sc.ph || 0, sc.pa || 0] : null, w = pk && g[0] === g[1] ? pk : g, more = [by ? h('span', { class: 'pbyn', title: 'Logged by ' + m.by, text: by }) : null, tag ? h('span', { class: 'tochk', text: tag }) : null];
+    if (PHONE) return [h('span', { class: 'pday' }, h('b', { text: ok ? String(d.getDate()) : '' }), ok ? d.toLocaleDateString('en-GB', { month: 'short' }) : ''),
+      h('span', { class: 'pstack' }, h('span', { class: w[0] < w[1] ? 'lo' : '' }, dot(0), h('span', { class: 'ptn', text: m.home }), h('b', { text: (pk ? '(' + pk[0] + ') ' : '') + g[0] })), h('span', { class: w[1] < w[0] ? 'lo' : '' }, dot(1), h('span', { class: 'ptn', text: m.away }), h('b', { text: (pk ? '(' + pk[1] + ') ' : '') + g[1] })),
+        by || tag ? h('span', { class: 'pmore' }, more[0], more[1]) : null)];
+    return [h('span', { class: 'pteam ph' }, dot(0), h('span', { class: 'ptn', text: m.home })), h('b', { class: 'pscore', text: g.join('\u2013') }), h('span', { class: 'pteam pa' }, h('span', { class: 'ptn', text: m.away }), dot(1)),
+      h('span', { class: 'pmore' }, h('span', { text: [ok ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '', m.competition || '', pk ? pk.join('\u2013') + ' pens' : ''].filter(Boolean).join(' \u00b7 ') + (by ? ' \u00b7' : '') }), more[0], more[1], icons || null)];
+  }
+  /* The card of the month a match belongs to, started when the month changes. */
+  function monthCard(box, m, last) {
+    var d = new Date(m.created_at), mon = isNaN(d) ? '' : d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    if (!last || last.mon !== mon) { if (mon) box.appendChild(h('div', { class: 'pmonth', text: mon })); last = h('div', { class: 'pcard' }); last.mon = mon; box.appendChild(last); }
+    return last;
+  }
+  /* The button that takes a match off the list. On a touch screen it sits beside the row and is swiped into view: the row itself scrolls. */
+  function rowDel(row, label, ask) {
+    var b = h('button', { class: 'pdel', 'aria-label': label, title: label, onclick: ask }); if (!TOUCH) { b.textContent = '\u00d7'; row.appendChild(b); return; }
+    b.appendChild(sIcon('trash')); row.classList.add('swipe'); row.appendChild(b); row.scrollLeft = 0;
+    row.onscroll = function () { if (row.scrollLeft < 12) return; document.querySelectorAll('.prow.swipe').forEach(function (r) { if (r !== row && r.scrollLeft > 0) r.scrollTo({ left: 0, behavior: 'smooth' }); }); };
   }
   /* ================= export a finished log ================= */
   function saveFile(blob, name) {
@@ -2868,52 +2884,46 @@
       (function () { var s = h('span', { class: 'ncplus', 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 2v16M2 10h16"/></svg>'; return s; })(),
       h('span', { class: 'nctext' }, h('span', { class: 'nct', text: 'New match' }), h('span', { class: 'ncs', text: 'Enter teams, competition and lineup screenshots' }))));
 
-    if (PHONE && S.matches.length) wrap.appendChild(h('div', { class: 'lapnote', text: 'Log matches on a laptop or iPad' }));
     var all = S.matches.slice().sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
-    /* the count sits right above the column of view icons */
-    wrap.appendChild(h('div', { class: 'phead' }, h('div', { class: 'phin' }, h('span', { class: 'ptitle' }, h('span', { text: 'Past matches' }), SCAN && homeTab !== '@me' ? h('button', { class: 'btn sm scanb' + (noScans() ? ' locked' : ''), type: 'button', onclick: startScan }, scanIcon(), 'Scan log') : null), homeTab !== 'mine' ? h('span', { class: 'pcount', text: String((grpLogs[homeTab] || []).length) }) : all.length ? h('span', { class: 'pcount', text: String(all.length) }) : h('span')), h('span')));
+    wrap.appendChild(h('div', { class: 'phead' }, h('h1', { text: 'Past matches' }), SCAN && homeTab !== '@me' ? h('button', { class: 'btn scanb' + (noScans() ? ' locked' : ''), type: 'button', onclick: startScan }, scanIcon(), 'Scan log') : null));
 
-    if (groups.length || sharedLogs().length) wrap.appendChild(groupTabs());
+    var tabs = groups.length || sharedLogs().length ? groupTabs() : null; if (tabs) wrap.appendChild(tabs);
     var mine = homeTab === 'mine', draw = mine ? drawMine : drawGroupLogs, gq = null;
     if (!mine || all.length) {
       gq = h('input', { class: 'gsearch', id: 'homeSearch', placeholder: mine ? 'Search by team or competition' : 'Search by team, competition or user', 'aria-label': 'Search past matches', autocomplete: 'off', spellcheck: 'false', value: grpQ });
       gq.addEventListener('input', function () { grpQ = gq.value; draw(); });
       gq.addEventListener('keydown', function (e) { if (e.key === 'Escape' && grpQ) { e.stopPropagation(); gq.value = grpQ = ''; draw(); } });
-      wrap.appendChild(gq);
+      var find = h('div', { class: 'gfind' }, gq); find.insertAdjacentHTML('afterbegin', '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.300-4.300"/></svg>'); wrap.appendChild(find);
     }
     var box = h('div', { class: 'plist', id: mine ? 'mlogs' : 'glogs' }); wrap.appendChild(box); hs.appendChild(wrap);
+    if (tabs) { var sel = tabs.querySelector('[aria-selected=true]'); if (sel) tabs.scrollLeft = sel.offsetLeft - (tabs.clientWidth - sel.offsetWidth) / 2; }
     draw(); if (!mine) fetchGroupLogs(homeTab);
     if (keepFocus && gq) { gq.focus(); gq.setSelectionRange(gq.value.length, gq.value.length); }
     tickHome();
     function drawMine() {
-    box.textContent = ''; var list = findMatches(all), cnt = wrap.querySelector('.phead .pcount'); if (cnt) cnt.textContent = String(list.length);
+    box.textContent = ''; var list = findMatches(all);
     if (!all.length) box.appendChild(h('div', { class: 'pempty' }, h('div', { text: 'No matches yet' }), h('div', { class: 'pempty2', text: PHONE ? 'Log matches on a laptop or iPad and they will appear here.' : 'Matches you log will appear here.' })));
     else if (!list.length) box.appendChild(h('div', { class: 'pempty' }, h('div', { text: 'No matches found' })));
-    var lastMonth = '';
+    var card = null;
     list.forEach(function (m) {
-      var d = new Date(m.created_at), mon = isNaN(d) ? '' : d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-      if (mon !== lastMonth) { box.appendChild(h('div', { class: 'pmonth', text: mon })); lastMonth = mon; }
+      card = monthCard(box, m, card);
       var row = h('div', { class: 'prow' });
       function plain() {
-        row.textContent = ''; row.classList.remove('asking');
-        row.appendChild(h('button', { class: 'pmain', title: 'View log', onclick: function () { if (SCAN && toCheck(m)) reopenCheck(m); else openSummary(m); }, onpointerenter: function () { loadEvents(m.id).catch(function () {}); }, onfocus: function () { loadEvents(m.id).catch(function () {}); } },
-          h('span', { class: 'pdate mono', text: fmtDate(m.created_at) }),
-          matchCell(m),
-          h('span', { class: 'pcomp', text: m.competition || '' }), SCAN && toCheck(m) ? h('span', { class: 'pby' }, h('span', { class: 'tochk', text: 'To check' })) : null,
-          h('span', { class: 'picons' }, sharedNames(m).length ? h('span', { class: 'pnote pshare', title: 'Shared with ' + sharedNames(m).join(', ') }, groupIcon()) : null,
-            hasNotes(m) ? h('span', { class: 'pnote', title: 'Has notes' }, noteIcon()) : null,
-            h('span', { class: 'peye' }, eyeIcon()))));
+        row.textContent = ''; row.classList.remove('asking', 'swipe');
+        function pre() { loadEvents(m.id).catch(function () {}); }
+        var icons = [sharedNames(m).length ? h('span', { class: 'pnote pshare', title: 'Shared with ' + sharedNames(m).join(', ') }, groupIcon()) : null, hasNotes(m) ? h('span', { class: 'pnote', title: 'Has notes' }, noteIcon()) : null].filter(Boolean);
+        row.appendChild(h.apply(null, ['button', { class: 'pmain', title: 'View log', onclick: function () { if (SCAN && toCheck(m)) reopenCheck(m); else openSummary(m); }, onpointerenter: pre, onfocus: pre }].concat(matchMain(m, '', SCAN && toCheck(m) ? 'To check' : '', icons.length ? h.apply(null, ['span', { class: 'picons' }].concat(icons)) : null))));
         /* a match that is still being logged on another device can only be ended or left there */
         var off = !m.ended_at && !PHONE && idle.indexOf(m.id) >= 0; row.classList.toggle('off', off);
         if (off) row.appendChild(h('button', { class: 'btn sm primary presume', text: 'Resume', onclick: function (e) { resumeMatch(m.id, e.currentTarget); } }));
-        else row.appendChild(m.ended_at ? h('button', { class: 'pdel', 'aria-label': 'Delete match', title: 'Delete match', text: '\u00d7', onclick: ask }) : h('span'));
+        else if (m.ended_at) rowDel(row, 'Delete match', ask);
       }
       function ask() {
-        row.textContent = ''; row.classList.add('asking');
+        row.textContent = ''; row.classList.remove('swipe'); row.classList.add('asking');
         var also = sharedWhere(m); row.appendChild(h('span', { class: 'pq' }, 'Delete ' + m.home + ' v ' + m.away + ' and its log?', h('span', { class: 'pqs', text: (also ? 'It will also be removed ' + (groupNames(m.group_ids).length ? 'from ' : 'for ') + also + '. ' : '') + 'This action cannot be undone.' })));
         row.appendChild(h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), h('button', { class: 'btn sm danger', text: 'Delete', onclick: function () { removeMatch(m.id); } })));
       }
-      plain(); box.appendChild(row);
+      plain(); card.appendChild(row);
     });
     }
   }
