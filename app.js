@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 274;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 275;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1383,7 +1383,7 @@
   function openCheck(m, rows, pics, fresh) {
     var gone = [], dirty = fresh, cur = null, list = h('div', { class: 'sum sclist' }), pill = h('button', { class: 'tochk', type: 'button', onclick: next }), save = h('button', { class: 'btn sm primary', text: 'Save', onclick: keep });
     var body = h('div', { class: 'scn' }, list);
-    openModal('', body); var mod = $('modal'), x = mod.querySelector('.mh button'); mod.className = 'modal big sumodal scmodal nmmodal';
+    openModal('', body); var mod = $('modal'), x = mod.querySelector('.mh button'); mod.className = 'modal big sumodal scmodal nmmodal' + (isRugby(m) ? ' nomin' : '');
     [0, 1].forEach(function (i) { mod.style.setProperty(i ? '--away' : '--home', ctColor(teamCt(m, i))); });
     var xb = h('button', { class: 'btn quiet xbtn', 'aria-label': 'Close', text: '\u00d7', onclick: function () { if (!dirty) { closeModal(); return; } if (ask.hidden) { shut(); ask.hidden = false; } else ask.hidden = true; } }); x.replaceWith(xb); xb.before(h('span', { class: 'sumtools' }, pill, save));
     var ask = h('div', { class: 'scask', hidden: true }, h('span', { text: fresh ? 'Discard this scan?' : 'Discard your changes?' }), h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: function () { ask.hidden = true; } }), h('button', { class: 'btn sm danger', text: 'Discard', onclick: closeModal }))); body.before(ask);
@@ -1899,11 +1899,13 @@
   function longDate(iso) { try { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return ''; } }
   function fileName(x, score, ext) { return (x.home + ' ' + score + ' ' + x.away + ' ' + longDate(x.created_at)).replace(/\u2013/g, '-').replace(/[\\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.' + ext; }
   function isBreak(r) { return r.min_label === L.BREAK[r.period] && r.period !== 'p'; }
+  /* Rugby has no minutes: its clock stops, so a minute worked out from kick-off would soon be wrong. */
   var CSV_HEAD = ['Timecode', 'Minute', 'Team', 'Name', 'Description', 'Clip'];
   function csvRows(x, events) {
+    var rug = isRugby(x); function min(r) { return rug || isBreak(r) || r.min_label === '-' ? '' : r.min_label; }
     return events.map(function (r) {
-      if (r.kind === 'marker') return [tcShort(r.tc), isBreak(r) || r.min_label === '-' ? '' : r.min_label, '', '', r.what, r.evs || ''];
-      return [r.tc == null ? '' : tcShort(r.tc), r.min_label === '-' ? '' : r.min_label, r.team === 0 ? x.home : r.team === 1 ? x.away : '', r.who, r.what, r.evs || ''];
+      if (r.kind === 'marker') return [tcShort(r.tc), min(r), '', '', r.what, r.evs || ''];
+      return [r.tc == null ? '' : tcShort(r.tc), rug || r.min_label === '-' ? '' : r.min_label, r.team === 0 ? x.home : r.team === 1 ? x.away : '', r.who, r.what, r.evs || ''];
     });
   }
   function csvText(rows) {
@@ -1912,7 +1914,7 @@
     function cell(v) { v = String(v == null ? '' : v); if (/^([=@\t]|[+\-].)/.test(v)) v = "'" + v; return /[",;\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }  /* never lets a description run as a formula */
     return '\ufeff' + rows.map(function (r) { return r.map(cell).join(sep); }).join('\r\n') + '\r\n';
   }
-  function exportCsv(x, events, score) { saveFile(new Blob([csvText([CSV_HEAD].concat(csvRows(x, events)))], { type: 'text/csv;charset=utf-8' }), fileName(x, score, 'csv')); }
+  function exportCsv(x, events, score) { saveFile(new Blob([csvText([CSV_HEAD].concat(csvRows(x, events)).map(function (r) { return isRugby(x) ? r.filter(function (v, i) { return i !== 1; }) : r; }))], { type: 'text/csv;charset=utf-8' }), fileName(x, score, 'csv')); }
   /* The PDF maker and its fonts are only fetched the first time someone exports one. */
   var pdfKit = null;
   function loadPdfKit() {
@@ -1925,10 +1927,10 @@
     var kit = await loadPdfKit(), d = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
     ['regular', 'semibold'].forEach(function (n, i) { d.addFileToVFS(n + '.ttf', kit[i + 1]); d.addFont(n + '.ttf', 'tc', i ? 'bold' : 'normal'); });
     var M = 40, W = d.internal.pageSize.getWidth(), H = d.internal.pageSize.getHeight(), end = H - 46, y = 0;
-    var cols = [M, M + 66, M + 112, M + 246, W - M - 46], wide = [60, 40, 122, W - M - 46 - (M + 246) - 12, 46];
+    var rug = isRugby(x), nx = rug ? 78 : 112, cols = [M, M + 66, M + nx, M + nx + 134, W - M - 46], wide = [60, 40, 122, W - M - 46 - (M + nx + 134) - 12, 46];
     function font(bold, size, c) { d.setFont('tc', bold ? 'bold' : 'normal'); d.setFontSize(size); d.setTextColor(c || '#1a1a1a'); }
     function fit(t, w) { t = String(t || ''); if (d.getTextWidth(t) <= w) return t; while (t && d.getTextWidth(t + '\u2026') > w) t = t.slice(0, -1); return t + '\u2026'; }
-    function heads() { font(false, 8, '#777777'); ['TIMECODE', 'MINUTE', 'NAME', 'DESCRIPTION', 'CLIP'].forEach(function (t, i) { d.text(t, cols[i], y); }); y += 7; d.setDrawColor('#d5d5d2'); d.setLineWidth(.6); d.line(M, y, W - M, y); }
+    function heads() { font(false, 8, '#777777'); ['TIMECODE', 'MINUTE', 'NAME', 'DESCRIPTION', 'CLIP'].forEach(function (t, i) { if (!rug || i !== 1) d.text(t, cols[i], y); }); y += 7; d.setDrawColor('#d5d5d2'); d.setLineWidth(.6); d.line(M, y, W - M, y); }
     function room(need, table) { if (y + need <= end) return; d.addPage(); y = M + 6; if (table) heads(); }
     var hex = [0, 1].map(function (i) { return cssHex(ctColor(teamCt(x, i))); });
     d.setProperties({ title: x.home + ' ' + score + ' ' + x.away, creator: 'Timecode' });
@@ -1938,10 +1940,10 @@
     events.forEach(function (r) {
       if (r.kind === 'marker') {
         room(30, true); d.setFillColor(isBreak(r) ? '#ecb92e' : '#38c97b'); d.rect(M, y + 3, W - 2 * M, 20, 'F');
-        font(true, 9.5, '#101510'); d.text(tcShort(r.tc), M + 6, y + 16.5); if (!isBreak(r)) d.text(String(r.min_label || ''), cols[1], y + 16.5); d.text(fit(String(r.what || '').toUpperCase(), 300), cols[2], y + 16.5); y += 26; return;
+        font(true, 9.5, '#101510'); d.text(tcShort(r.tc), M + 6, y + 16.5); if (!rug && !isBreak(r)) d.text(String(r.min_label || ''), cols[1], y + 16.5); d.text(fit(String(r.what || '').toUpperCase(), 300), cols[2], y + 16.5); y += 26; return;
       }
       font(false, 10); var lines = d.splitTextToSize(String(r.what || ''), wide[3]), need = Math.max(1, lines.length) * 13 + 9; room(need, true);
-      var b = y + 14.5; font(false, 10, '#8a6900'); d.text(r.tc == null ? '' : tcShort(r.tc), cols[0], b); font(true, 10); d.text(r.min_label === '-' ? '' : String(r.min_label || ''), cols[1], b);
+      var b = y + 14.5; font(false, 10, '#8a6900'); d.text(r.tc == null ? '' : tcShort(r.tc), cols[0], b); font(true, 10); d.text(rug || r.min_label === '-' ? '' : String(r.min_label || ''), cols[1], b);
       if (r.team === 0 || r.team === 1) { d.setFillColor(hex[r.team]); d.setDrawColor('#bbbbbb'); d.setLineWidth(.4); d.circle(cols[2] + 3, b - 3.5, 3, 'FD'); }
       font(false, 10); d.text(fit(r.who, wide[2] - 12), cols[2] + 12, b); lines.forEach(function (t, i) { d.text(t, cols[3], b + i * 13); }); font(true, 10, '#157a47'); d.text(fit(r.evs, wide[4]), cols[4], b);
       y += need; d.setDrawColor('#e6e6e3'); d.setLineWidth(.5); d.line(M, y, W - M, y);
@@ -1950,7 +1952,7 @@
     var notes = parseNotes(x.notes);
     if (notes.length) {
       room(60); y += 28; font(true, 12); d.text('Notes', M, y); y += 6;
-      notes.forEach(function (n) { font(false, 10); var lines = d.splitTextToSize(n.t, W - M - cols[2]); room(lines.length * 13 + 6); font(false, 10, '#777777'); d.text(n.tc != null ? tcShort(n.tc) : '', cols[0], y + 13); d.text(String(n.min || ''), cols[1], y + 13); font(false, 10); lines.forEach(function (t, i) { d.text(t, cols[2], y + 13 + i * 13); }); y += lines.length * 13 + 5; });
+      notes.forEach(function (n) { font(false, 10); var lines = d.splitTextToSize(n.t, W - M - cols[2]); room(lines.length * 13 + 6); font(false, 10, '#777777'); d.text(n.tc != null ? tcShort(n.tc) : '', cols[0], y + 13); if (!rug) d.text(String(n.min || ''), cols[1], y + 13); font(false, 10); lines.forEach(function (t, i) { d.text(t, cols[2], y + 13 + i * 13); }); y += lines.length * 13 + 5; });
     }
     var n = d.getNumberOfPages(); for (var i = 1; i <= n; i++) { d.setPage(i); font(false, 8, '#8a8a8a'); d.text('Timecode', M, H - 24); d.text(i + ' / ' + n, W - M, H - 24, { align: 'right' }); }
     return { blob: d.output('blob'), name: fileName(x, score, 'pdf') };
@@ -2000,7 +2002,7 @@
   function shiftTc(t, by) { return t == null ? t : ((t + by) % 86400 + 86400) % 86400; }
   /* Moves kick-offs with the clock, so the minutes stay right. ids: the rows whose timecodes move too; notes: also those of the match notes. */
   function moveMatch(m, by, ids, notes) {
-    Object.keys(m.periods || {}).forEach(function (k) { if (m.periods[k] && m.periods[k].ko != null) m.periods[k].ko = shiftTc(m.periods[k].ko, by); if (m.periods[k] && m.periods[k].off) m.periods[k].off = m.periods[k].off.map(function (x) { return x.map(function (t) { return shiftTc(t, by); }); }); });
+    Object.keys(m.periods || {}).forEach(function (k) { if (m.periods[k] && m.periods[k].ko != null) m.periods[k].ko = shiftTc(m.periods[k].ko, by); });
     S.events.forEach(function (e) { if (ids[e.id]) { e.tc = shiftTc(e.tc, by); queue('events', 'up', e.id, e); } });
     if (notes && m.notes) m.notes = notesText(parseNotes(m.notes).map(function (n) { n.tc = shiftTc(n.tc, by); return n; }));
     if (comp.stamp && comp.stamp.tc != null) comp.stamp.tc = shiftTc(comp.stamp.tc, by);
@@ -2059,8 +2061,7 @@
     $('tcNow').textContent = live || Date.now() < tcSeen ? L.fmtTC(st.tc) : L.fmtTC(st.tc).slice(0, 5); tickSync();
     $('tcNow').className = live ? 'tc' : 'tc idle';
     /* before kick-off (also with no match open) it reads 0' so the line is never empty */
-    $('minNow').classList.toggle('off', !!m && L.isOff(livePeriod(m)));
-    $('minNow').textContent = st.minVal != null ? st.minLabel : (!st.period ? "0'" : '');
+    $('minNow').textContent = st.minVal != null ? st.minLabel : (!st.period && !isRugby(m) ? "0'" : '');
     renderStamp();
   }
   function canEnd(m) {
@@ -2130,20 +2131,11 @@
       m.periods[step.key] = { ko: tc };
       m.periods[step.key].koId = addMarker(m, step.label, step.key, false, L.stampAt(m.periods, now, offset(), sportOf(m)));
     } else {
-      if (L.isOff(m.periods[step.key])) m.periods[step.key].off[m.periods[step.key].off.length - 1][1] = tc;
       m.periods[step.key].ended = true;
       m.periods[step.key].endId = addMarker(m, step.label, step.key, true, { tc: tc });
     }
     saveMatch(m); writeCache(); clearComposer(); renderAll(); $('log').scrollTop = 0;
     toast(step.label + ' at ' + tcShort(tc), 'Undo', undoLast); if (step.key === 'h1') setTimeout(fetchUsage, 3000);  /* kick-off uses a session */
-  }
-  /* Rugby: the match clock stops when the referee calls time off, so the minutes have to as well. */
-  function livePeriod(m) { var k = m && !m.ended_at && L.currentPeriodKey(m.periods || {}); return k && k !== 'p' && !m.periods[k].ended ? m.periods[k] : null; }
-  function timeOff() {
-    var m = match(), p = livePeriod(m); if (!p || !isRugby(m)) return;
-    var tc = L.todTC(Date.now(), offset()); p.off = p.off || [];
-    if (L.isOff(p)) p.off[p.off.length - 1][1] = tc; else p.off.push([tc, null]);
-    saveMatch(m); writeCache(); renderHotbar(); tick();
   }
   function undoLast() {
     var m = match(); if (!m) return;
@@ -2748,7 +2740,7 @@
     S.events.forEach(function (r) { if (r.kind !== 'player') return; var g = rug ? ((L.pointsOf(r.what, gk) || {}).k === 'try' ? 'try' : null) : L.isGoal(r.what, gk); if (g) (goals[r.team + ':' + r.number] = goals[r.team + ':' + r.number] || []).push(g); });
     var redWord = L.norm(eventKeys()[2][1]), yellowWord = L.norm(eventKeys()[3][1]), reds = {}, yellows = {};
     S.events.forEach(function (r) {
-      if (r.kind !== 'player') return; var id = r.team + ':' + r.number, what = L.norm(r.what), min = r.min_label && r.min_label !== '-' ? r.min_label : '';
+      if (r.kind !== 'player') return; var id = r.team + ':' + r.number, what = L.norm(r.what), min = !rug && r.min_label && r.min_label !== '-' ? r.min_label : '';
       if (!rug) { if (what === redWord && !reds[id]) reds[id] = min; return; }
       /* rugby: a second yellow is a red. After a 20 minute red card a replacement comes on, so the player can still be taken off. */
       if (what === yellowWord || /\byellow card\b|\bsin.?bin/.test(what)) { if (yellows[id] == null) yellows[id] = min; else if (reds[id] == null) reds[id] = min; }
@@ -2794,10 +2786,10 @@
         box.appendChild(h('div', { class: 'grp label', text: label }));
         players.forEach(function (p) {
           var n = counts[ti + ':' + p.number], on = subOff[p.number], rd = reds[ti + ':' + p.number], gone = on && byNo(on.on), canDrag = !nopos && (!on || rug) && rd == null;  /* rugby: players come back on after blood, HIA and front row changes */
-          var row = h('button', { class: 'pl' + (on ? ' on' : '') + (canDrag ? ' drag' : '') + (nopos ? ' nopos' : '') + (rd != null && !rug ? ' redc' : ''), 'data-no': String(p.number), title: on ? 'Replaced by ' + (gone ? gone.name : '#' + on.on) + ' ' + on.min : canDrag ? 'Drag onto a starter to substitute' : nopos && rd == null ? 'Drag onto a bench player to substitute' : null,
+          var row = h('button', { class: 'pl' + (on ? ' on' : '') + (canDrag ? ' drag' : '') + (nopos ? ' nopos' : '') + (rd != null && !rug ? ' redc' : ''), 'data-no': String(p.number), title: on ? 'Replaced by ' + (gone ? gone.name : '#' + on.on) + (rug ? '' : ' ' + on.min) : canDrag ? 'Drag onto a starter to substitute' : nopos && rd == null ? 'Drag onto a bench player to substitute' : null,
             onclick: function () { if (row._dragged) return; editPlayer(ti, p); } },
             h('span', { class: 'n', text: String(p.number) }), h('span', null, p.name, dupW(p), nopos ? h('span', { class: 'dupw', title: 'No position. Click to add one.', text: '!' }) : null),
-            h('span', { class: 'rt' }, goals[ti + ':' + p.number] ? ballMarks(goals[ti + ':' + p.number], true) : null, on ? h('span', { class: 'schip' }, swapIcon(), on.min) : null, cards(ti + ':' + p.number, true)));
+            h('span', { class: 'rt' }, goals[ti + ':' + p.number] ? ballMarks(goals[ti + ':' + p.number], true) : null, on ? h('span', { class: 'schip' }, swapIcon(), rug ? '' : on.min) : null, cards(ti + ':' + p.number, true)));
           if (canDrag) { row._p = p; wireSubDrag(row, ti, p); }
           if (nopos) { row._sp = p; wirePitchDrag(row, ti, p, rd != null && !rug); }
           box.appendChild(row);
@@ -2841,7 +2833,7 @@
     bar.hidden = !m || !!m.ended_at;
     var sr = $('search'); sr.disabled = !m; if (!m) sr.value = '';
     $('endBtn').hidden = !m || !!m.ended_at; $('notesBtn').hidden = !m || !!m.ended_at;
-    bar.classList.toggle('nokeys', !settings().useHk); bar.classList.toggle('seven', !!m && isRugby(m));
+    bar.classList.toggle('nokeys', !settings().useHk);
     if (bar.hidden) return;
     function key(n, label, cls, disabled) {
       return h('button', { class: 'hkb' + (cls ? ' ' + cls : ''), 'data-key': n, disabled: !!disabled, title: 'Key ' + n, onclick: function () { runHotkey(n); } },
@@ -2852,7 +2844,6 @@
     eventKeys().forEach(function (k) { bar.appendChild(key(k[0], k[2])); });
     if (!end && canEnd(m)) bar.appendChild(key('6', ui.endArmed ? 'Confirm end' : 'End session', 'endsess' + (ui.endArmed ? ' armed' : '')));
     else bar.appendChild(key('6', end ? end.label : peek.end || 'Half time', end ? 'stop' : '', !end));
-    if (isRugby(m)) { var lp = livePeriod(m), off = L.isOff(lp); bar.appendChild(key('7', off ? 'Time on' : 'Time off', off ? 'toff' : '', !lp)); }
   }
   function runHotkey(n) {
     if (!match()) return;
@@ -2862,7 +2853,6 @@
     if (ev) { fireHotkey(ev[1]); return; }
     if (n === '1' && clockKey('start')) doStep();
     if (n === '6') { if (clockKey('end')) doStep(); else if (canEnd(match())) endSession(); }
-    if (n === '7') timeOff();
   }
   /* Team name, colour dot and score sit in the top panel, directly above each lineup. */
   /* Tap a big team name to rename it in place: Enter or clicking away saves, Esc cancels. */
@@ -2917,7 +2907,7 @@
   /* ================= home screen (no match open) ================= */
   function renderHome() {
     var on = !match(), app = $('app'), hs = $('homeScr');
-    app.classList.toggle('onhome', on); hs.hidden = !on;
+    app.classList.toggle('onhome', on); app.classList.toggle('nomin', isRugby(match())); hs.hidden = !on;
     if (!on) return;
     if (tabDrag) { tabDrag.again = true; return; }
     var keepFocus = document.activeElement && document.activeElement.id === 'homeSearch';
@@ -3007,7 +2997,7 @@
   function liveStamp() {
     var m = match(), st = L.stampAt(m ? m.periods : {}, Date.now(), offset(), sportOf(match()));
     if (!m) return { tc: st.tc, min: '' };  /* general notes: time of day only */
-    return { tc: st.tc, min: st.minVal != null ? st.minLabel : (st.period ? st.minLabel : "0'") };
+    return { tc: st.tc, min: st.minVal != null ? st.minLabel : (st.period || isRugby(m) ? st.minLabel : "0'") };
   }
   var notesFor = null;  /* the match the notepad belongs to, or 'home' for general notes */
   function noteRow(r, i) {
@@ -3112,18 +3102,18 @@
     { t: 'Monthly limits', d: 'Each account has a monthly session limit. A session is counted once the match is <b>kicked off</b>, with or without lineups. You can view your remaining sessions in <b>Settings</b>.',
       pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry. If the timecode differs from EVS, click it to sync.',
-      pic: '<div class="tuc"><div class="tucomp"><span class="tutc">20:14:07</span><span class="tumin">23\'</span><span class="tuin">' + (rg ? 'Harris' : 'Schade') + '</span><span class="tuin">' + (rg ? 'Line break' : 'Chance') + '</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
-           '<div class="turow"><span class="tutc f">20:11:52</span><span class="tumin f">21\'</span><span><span class="tud sm" style="background:#e30613"></span>' + (rg ? 'Ward' : 'Igor Thiago') + '</span><span>' + (rg ? 'Turnover won' : 'Shot saved') + '</span><span class="tuclipn">111</span></div>' +
-           '<div class="turow"><span class="tutc f">20:06:31</span><span class="tumin f">15\'</span><span><span class="tud sm" style="background:#2b2b2b;box-shadow:0 0 0 1px #fff inset"></span>Barnes</span><span>' + (rg ? 'Try' : 'Goal') + '</span><span class="tuclipn">108</span></div></div>' },
-    { t: 'Hotkeys', d: 'Use number keys to record timecodes for kick-off and half-time, and other major events. ' + (rg ? '<b>7</b> stops the match clock when the referee calls time off. ' : '') + 'Hotkeys can be customised or turned off in Settings.',
-      pic: '<div class="tuc tuhk"><span class="tukb go"><kbd>1</kbd>Kick off</span><span class="tukb hit"><kbd>2</kbd>' + (rg ? 'Try' : 'Goal') + '</span><span class="tukb"><kbd>3</kbd>' + (rg ? 'Conversion' : 'Own goal') + '</span><span class="tukb"><kbd>4</kbd>' + (rg ? 'Penalty goal' : 'Red card') + '</span><span class="tukb"><kbd>5</kbd>' + (rg ? 'Yellow card' : 'Penalty conceded') + '</span><span class="tukb stop"><kbd>6</kbd>Half time</span>' + (rg ? '<span class="tukb"><kbd>7</kbd>Time off</span>' : '') + '</div>' },
+      pic: '<div class="tuc"><div class="tucomp' + (rg ? ' nm' : '') + '"><span class="tutc">20:14:07</span>' + (rg ? '' : '<span class="tumin">23\'</span>') + '<span class="tuin">' + (rg ? 'Harris' : 'Schade') + '</span><span class="tuin">' + (rg ? 'Line break' : 'Chance') + '</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
+           '<div class="turow' + (rg ? ' nm' : '') + '"><span class="tutc f">20:11:52</span>' + (rg ? '' : '<span class="tumin f">21\'</span>') + '<span><span class="tud sm" style="background:#e30613"></span>' + (rg ? 'Ward' : 'Igor Thiago') + '</span><span>' + (rg ? 'Turnover won' : 'Shot saved') + '</span><span class="tuclipn">111</span></div>' +
+           '<div class="turow' + (rg ? ' nm' : '') + '"><span class="tutc f">20:06:31</span>' + (rg ? '' : '<span class="tumin f">15\'</span>') + '<span><span class="tud sm" style="background:#2b2b2b;box-shadow:0 0 0 1px #fff inset"></span>Barnes</span><span>' + (rg ? 'Try' : 'Goal') + '</span><span class="tuclipn">108</span></div></div>' },
+    { t: 'Hotkeys', d: 'Use number keys to record timecodes for kick-off and half-time, and other major events. ' + 'Hotkeys can be customised or turned off in Settings.',
+      pic: '<div class="tuc tuhk"><span class="tukb go"><kbd>1</kbd>Kick off</span><span class="tukb hit"><kbd>2</kbd>' + (rg ? 'Try' : 'Goal') + '</span><span class="tukb"><kbd>3</kbd>' + (rg ? 'Conversion' : 'Own goal') + '</span><span class="tukb"><kbd>4</kbd>' + (rg ? 'Penalty goal' : 'Red card') + '</span><span class="tukb"><kbd>5</kbd>' + (rg ? 'Yellow card' : 'Penalty conceded') + '</span><span class="tukb stop"><kbd>6</kbd>Half time</span>' + '</div>' },
     { t: 'Lineups', d: 'Drag a ' + (rg ? 'replacement' : 'sub') + ' onto the pitch to log a ' + (rg ? 'replacement' : 'substitution') + ', or drag two players to swap their positions.',
       pic: (rg ? RUGBY_PIC : '<div class="tuc tulu"><div class="tupitch"><i class="tuhalf"></i><i class="tubox"></i>' +
            '<span class="tup" style="left:50%;top:84%">1</span><span class="tup" style="left:22%;top:64%">2</span><span class="tup" style="left:41%;top:66%">5</span><span class="tup" style="left:59%;top:66%">6</span><span class="tup" style="left:78%;top:64%">3</span>' +
            '<span class="tup" style="left:32%;top:42%">8</span><span class="tup" style="left:68%;top:42%">10</span><span class="tup tuhl" style="left:50%;top:20%">9<em class="tuball"></em></span><span class="tup" style="left:20%;top:24%">7</span><span class="tup tutgt" style="left:80%;top:24%">11<em class="tusub"></em></span></div>') +
            '<svg class="tuarrow" viewBox="0 0 100 50" fill="none"><path d="M92 9 C 66 9, 40 18, 20 34" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path d="M21 25 L18 36 L29 37" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="tubench"><div class="tubl tudrag"><span class="tup sm">19</span>' + (rg ? 'Harris' : 'Schade') + '</div><div class="tubl"><span class="tup sm">' + (rg ? 21 : 14) + '</span>' + (rg ? 'Ellis' : 'Lewis-Potter') + '</div><div class="tubl"><span class="tup sm">23</span>' + (rg ? 'Marsh' : 'Yarmoliuk') + '</div></div></div>' },
     { t: 'Notes', d: TOUCH ? 'Tap the <b>pencil</b> to open your notes: each line records the timecode as you start typing. Tap <b>Close notes</b> to return to log screen.' : 'Press <b>Esc</b> to open your notes: each line records the timecode as you start typing. Press <b>Esc</b> again to close notes and return to log screen.',
-      pic: '<div class="tuc tunt"><div class="tuesc"><kbd>Esc</kbd></div><div class="tunotes"><div class="tunr"><span class="tutc f">20:09:12</span><span class="tumin f">18\'</span><span>' + (rg ? 'Blitz defence up fast, space in behind' : 'Defensive line too high, space in behind') + '</span></div><div class="tunr"><span class="tutc f">20:15:40</span><span class="tumin f">24\'</span><span>' + (rg ? 'Winning the breakdown, three turnovers' : 'High press working, three turnovers') + '</span></div><div class="tunr"><span class="tutc f">20:21:03</span><span class="tumin f">30\'</span><span>' + (rg ? 'Check TMO angle for the grounding' : 'Check VAR angle for the handball') + '</span></div></div></div>' },
+      pic: '<div class="tuc tunt"><div class="tuesc"><kbd>Esc</kbd></div><div class="tunotes"><div class="tunr' + (rg ? ' nm' : '') + '"><span class="tutc f">20:09:12</span>' + (rg ? '' : '<span class="tumin f">18\'</span>') + '<span>' + (rg ? 'Blitz defence up fast, space in behind' : 'Defensive line too high, space in behind') + '</span></div><div class="tunr' + (rg ? ' nm' : '') + '"><span class="tutc f">20:15:40</span>' + (rg ? '' : '<span class="tumin f">24\'</span>') + '<span>' + (rg ? 'Winning the breakdown, three turnovers' : 'High press working, three turnovers') + '</span></div><div class="tunr' + (rg ? ' nm' : '') + '"><span class="tutc f">20:21:03</span>' + (rg ? '' : '<span class="tumin f">30\'</span>') + '<span>' + (rg ? 'Check TMO angle for the grounding' : 'Check VAR angle for the handball') + '</span></div></div></div>' },
     { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your team by email. Shared logs and notes can be viewed by everyone in the group.',
       pic: '<div class="tuc tugp"><div class="tugh"><span class="tume"></span><span class="on">' + (rg ? 'Six Nations 2027' : 'Euros 2028') + '</span></div><div class="tugs">' + (rg ? 'Six Nations' : 'Euros') + '</div><div class="tugr"><span class="tutc f">' + (rg ? '20 Mar' : '1 Jul') + '</span><span class="tug1"><span class="tud sm" style="background:#8a8a8a"></span>' + (rg ? 'Ireland' : 'Germany') + '</span><b>' + (rg ? '24\u201317' : '2\u20131') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 1</span></div><div class="tugr"><span class="tutc f">' + (rg ? '13 Mar' : '25 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#c8323c"></span>' + (rg ? 'Wales' : 'Spain') + '</span><b>' + (rg ? '10\u201331' : '0\u20130') + '</b><span class="tug2">England<span class="tud sm" style="background:#b9c4d6"></span></span><span class="tugb">User 2</span></div><div class="tugr"><span class="tutc f">' + (rg ? '6 Mar' : '17 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#e0a62a"></span>' + (rg ? 'Scotland' : 'Belgium') + '</span><b>' + (rg ? '19\u201322' : '1\u20132') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 3</span></div></div>' }
   ]; }
@@ -3258,7 +3248,7 @@
     var body = h('div', { class: 'sum' }), painted = false, shown = '';
     setTimeout(function () { if (!painted && (summaryOpen || stacked)) body.appendChild(h('div', { class: 'blank', text: 'Loading\u2026' })); }, 400);
     openModal(x.home + ' ' + L.scoreText(x.score) + ' ' + x.away, body);
-    var m = $('modal'); m.className = 'modal big sumodal'; summaryOpen = true; if (TOUCH) sheet(m);
+    var m = $('modal'); m.className = 'modal big sumodal' + (isRugby(x) ? ' nomin' : ''); summaryOpen = true; if (TOUCH) sheet(m);
     [0, 1].forEach(function (i) { var c = ctColor(teamCt(x, i)); m.style.setProperty(i ? '--away' : '--home', c); m.style.setProperty(i ? '--away-ink' : '--home-ink', inkFor(c)); });
     var xb = m.querySelector('.mh button'); xb.textContent = '\u00d7'; xb.className = 'btn quiet xbtn'; xb.setAttribute('aria-label', 'Close');
     xb.addEventListener('click', function () { summaryOpen = false; });
@@ -3358,7 +3348,7 @@
     groups: '<circle cx="9" cy="8" r="3.200"/><path d="M3 19c.5-3.300 2.900-5 6-5s5.500 1.700 6 5M15.500 5.200a3.200 3.200 0 0 1 0 5.700M17.500 14.300c2 .7 3.200 2.300 3.500 4.700"/>', theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
     keys: '<rect x="3" y="6.500" width="18" height="11" rx="2"/><path d="M7 10.500h.01M11 10.500h.01M15 10.500h.01M8.500 14h7"/>', fb: '<path d="M4 5.500h16v11H11l-4.500 3.500v-3.500H4z"/>', mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="2"/><path d="m4.500 7 7.500 6 7.500-6"/>',
     doc: '<path d="M6.500 3.500h7l4 4v13h-11zM13.500 3.500v4h4M9.500 12.500h5M9.500 16h5"/>', lock: '<rect x="5.500" y="10.500" width="13" height="9" rx="2"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>', trash: '<path d="M4.500 6.500h15M9.500 6.500v-2h5v2M6.500 6.500l.8 13h9.400l.8-13M10.200 10v6M13.800 10v6"/>',
-    out: '<path d="M10 4.500H5.500v15H10M14.500 8l4 4-4 4M18.500 12H9.500"/>', info: '<circle cx="12" cy="12" r="8.200"/><path d="M12 11v5M12 8h.01"/>', chart: '<path d="M4.500 19.500h15M7 16v-5M12 16V6M17 16v-8"/>', plus: '<path d="M12 5.500v13M5.500 12h13"/>', down: '<path d="M12 4.500v10.500M7.500 11l4.500 4.500 4.500-4.500M4.500 19.500h15"/>', help: '<circle cx="12" cy="12" r="8.200"/><path d="M9.700 9.700a2.400 2.400 0 0 1 4.600.9c0 1.600-2.300 1.900-2.300 3.300M12 16.500h.01"/>', sport: '<path d="M12 20.500v-5.500M7 15h10M7 15V3.500M17 15V3.500"/>', ball: '<rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="M12 5.500v13"/><circle cx="12" cy="12" r="2.600"/>',
+    out: '<path d="M10 4.500H5.500v15H10M14.500 8l4 4-4 4M18.500 12H9.500"/>', info: '<circle cx="12" cy="12" r="8.200"/><path d="M12 11v5M12 8h.01"/>', chart: '<path d="M4.500 19.500h15M7 16v-5M12 16V6M17 16v-8"/>', plus: '<path d="M12 5.500v13M5.500 12h13"/>', down: '<path d="M12 4.500v10.500M7.500 11l4.500 4.500 4.500-4.500M4.500 19.500h15"/>', help: '<circle cx="12" cy="12" r="8.200"/><path d="M9.700 9.700a2.400 2.400 0 0 1 4.600.9c0 1.600-2.300 1.900-2.300 3.300M12 16.500h.01"/>', football: '<circle cx="12" cy="12" r="8.200"/><path d="M12 8.800l3.040 2.210-1.160 3.580h-3.760l-1.160-3.580zM12 8.800V3.800M15.040 11.010l4.760-1.540M13.880 14.590l2.940 4.040M10.120 14.590l-2.940 4.040M8.960 11.010L4.200 9.470"/>', rugby: '<ellipse cx="12" cy="12" rx="9.600" ry="5.800" transform="rotate(-45 12 12)"/><path d="M8.800 15.200l6.400-6.400M9.200 12.600l2.200 2.200M10.900 10.900l2.200 2.200M12.600 9.200l2.200 2.200"/>', ball: '<rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="M12 5.500v13"/><circle cx="12" cy="12" r="2.600"/>',
     receipt: '<path d="M6 3.500h12v17l-2.400-1.600-2.400 1.600-2.400-1.600-2.400 1.600L6 20.500zM9.500 8.500h5M9.500 12.500h5"/>', x: '<path d="M7 7l10 10M17 7 7 17"/>', go: '<path d="m9 5 7 7-7 7"/>', back: '<path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/>' };
   function sIcon(n, cls) { var e = h('span', { class: cls || 'si', 'aria-hidden': 'true' }); e.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (cls ? 2 : 1.7) + '" stroke-linecap="round" stroke-linejoin="round">' + S_ICONS[n] + '</svg>'; return e; }
   function sRow(icon, text, value, go, cls, bare) {  /* go: a function, or the address of a page outside the app */
@@ -3440,7 +3430,7 @@
       sSect('Account', sRow('user', 'Account', (S.profile && S.profile.display_name) || '', openAccount),
         !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
         sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : groups.length ? String(groups.length) : '', openGroups)),
-      sSect('App', sRow('sport', 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', openSport), sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
+      sSect('App', sRow(settings().sport, 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', openSport), sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
         PHONE ? null : sRow('ball', 'Match defaults', own('def', settings().sport).comp || '', openDefaults)),
       sSect('Help', sRow('help', 'How to use Timecode', '', function () { openTutorial(false, true); }), sRow('fb', 'Feedback', '', openFeedback), sRow('mail', 'Contact support', '', 'mailto:support@timecodelog.com')),
       sSect('About', sRow('doc', 'Terms of Service', '', function () { openDoc('terms'); }), sRow('lock', 'Privacy Policy', '', function () { openDoc('privacy'); })),

@@ -10,8 +10,8 @@
     { key: 'e2', label: 'Extra time 2', short: 'ET2', base: 105, cap: 120 },
     { key: 'p', label: 'Penalties', short: 'Pens', base: 120, cap: 120 }
   ];
-  /* Rugby union: 40 minute halves, 10 minutes each way in extra time. Everything else about the periods is the same. */
-  var RUGBY = 'rugby', RUGBY_MIN = { h1: [0, 40], h2: [40, 80], e1: [80, 90], e2: [90, 100], p: [100, 100] };
+  /* Rugby union has no match minutes here: the match clock stops, so counting from kick-off would soon be wrong. */
+  var RUGBY = 'rugby', NO_MIN = { label: '', value: null };
   /* What the minute column shows once a period has ended. */
   var BREAK = { h1: 'HT', h2: 'FT', e1: 'ET HT', e2: 'AET', p: 'Pens' };
   var END_LABEL = { h1: 'Half time', h2: 'Full time', e1: 'ET half time', e2: 'End of extra time' };
@@ -67,27 +67,18 @@
     return h * 3600 + m * 60 + sec + f / FPS;
   }
 
-  function periodDef(key, sport) {
-    for (var i = 0; i < PERIODS.length; i++) if (PERIODS[i].key === key) {
-      var r = sport === RUGBY && RUGBY_MIN[key]; return r ? Object.assign({}, PERIODS[i], { base: r[0], cap: r[1] }) : PERIODS[i];
-    }
+  function periodDef(key) {
+    for (var i = 0; i < PERIODS.length; i++) if (PERIODS[i].key === key) return PERIODS[i];
     return null;
   }
 
-  /* Seconds the match clock has stood still up to tc. off: [[from, to]], to is null while it is stopped. */
-  function gap(from, to) { return ((to - from + 43200) % 86400 + 86400) % 86400 - 43200; }
-  function stopped(off, tc) {
-    return (off || []).reduce(function (t, x) { var g = gap(x[0], tc); if (g <= 0) return t; return t + (x[1] == null ? g : Math.max(0, Math.min(g, gap(x[0], x[1])))); }, 0);
-  }
-  function isOff(p) { var o = p && p.off; return !!(o && o.length && o[o.length - 1][1] == null); }
-
   /* Match minute as a pundit says it: 45', 45+2', 90+4'. */
-  function minuteInfo(key, tc, ko, sport, off) {
-    var p = periodDef(key, sport);
+  function minuteInfo(key, tc, ko, sport) {
+    if (sport === RUGBY) return NO_MIN;
+    var p = periodDef(key);
     if (!p || tc == null || ko == null) return { label: '-', value: null };
     var d = tc - ko;
     if (d < -3600) d += 86400;
-    d -= stopped(off, tc);
     if (d < 0) d = 0;
     var m = Math.floor(d / 60) + 1;
     var abs = p.base + m;
@@ -120,9 +111,9 @@
   function stampAt(periods, nowMs, offsetMin, sport) {
     periods = periods || {};
     var tc = todTC(nowMs, offsetMin), key = currentPeriodKey(periods);
-    if (!key) return { tc: tc, period: null, minLabel: '-', minVal: null };
+    if (!key) return { tc: tc, period: null, minLabel: sport === RUGBY ? '' : '-', minVal: null };
     if (key === 'p' || periods[key].ended) return { tc: tc, period: key, minLabel: BREAK[key], minVal: null };
-    var mi = minuteInfo(key, tc, periods[key].ko, sport, periods[key].off);
+    var mi = minuteInfo(key, tc, periods[key].ko, sport);
     return { tc: tc, period: key, minLabel: mi.label, minVal: mi.value };
   }
 
@@ -493,7 +484,7 @@
   }
 
   var api = {
-    positionsOf: positionsOf, posForNumber: posForNumber, startersOf: startersOf, RUGBY_NAMES: RUGBY_NAMES, pointsOf: pointsOf, isOff: isOff,
+    positionsOf: positionsOf, posForNumber: posForNumber, startersOf: startersOf, RUGBY_NAMES: RUGBY_NAMES, pointsOf: pointsOf,
     isGoal: isGoal, scoreOf: scoreOf, scoreText: scoreText,
     toneOf: toneOf,
     POSITIONS: POSITIONS, BREAK: BREAK, todTC: todTC, nextStep: nextStep, undoStep: undoStep, statusLabel: statusLabel,

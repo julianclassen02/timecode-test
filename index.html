@@ -232,7 +232,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 .mk.circle{left:50%;top:38%;width:30%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%)}
 .mk.box{left:22%;right:22%;bottom:-1px;height:15%}
 .mk.six{left:37%;right:37%;bottom:-1px;height:5%}
-.rug .mk.half{top:50%}.hk.seven{gap:6px}.hk.seven .hkb{gap:7px;padding:0 9px 0 6px;font-size:13.5px;flex:1 1 auto;min-width:min-content;justify-content:flex-start}.hk.seven .hkb span{overflow:visible}.hk.seven .hkb kbd{width:22px;height:22px;font-size:12px}.mk.l22,.mk.l10{left:0;right:0;height:0;border-width:1px 0 0}.mk.l22{top:78%}.mk.l22.up{top:22%}.mk.l10{top:60%;border-top-style:dashed}.mk.l10.up{top:40%}.rcard.yel{background:#f2c230}.schip.yel{color:inherit}.min.off{opacity:.45}.hkb.toff{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--accent-ink)}.hkb.toff kbd{background:transparent;color:inherit;border-color:currentColor}
+.rug .mk.half{top:50%}.mk.l22,.mk.l10{left:0;right:0;height:0;border-width:1px 0 0}.mk.l22{top:78%}.mk.l22.up{top:22%}.mk.l10{top:60%;border-top-style:dashed}.mk.l10.up{top:40%}.rcard.yel{background:#f2c230}.schip.yel{color:inherit}
 .pp{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;width:64px;z-index:1}
 .disc{position:relative;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:600 12px var(--mono);color:#0b0e11}
 .pitch.s0 .disc{background:var(--home);color:var(--home-ink,#0b0e11)}.pitch.s1 .disc{background:var(--away);color:var(--away-ink,#0b0e11)}
@@ -699,7 +699,7 @@ body.dragsub .pp.sbd{opacity:.4}
 .touch .modal.nmmodal{max-height:none}
 @media (max-width:1100px){.tablet{--side:204px}}
 @media (max-width:1150px){.touch #hotbar{gap:6px}.touch .hkb{font-size:12px;gap:5px;padding:0 5px;flex:1 1 auto;letter-spacing:-.01em}.touch .hkb kbd{width:18px;height:20px;font-size:11px}}
-.touch .hk.seven .hkb{white-space:normal;font-size:12.5px;gap:5px;padding:0 6px 0 5px}
+
 .tablet.narrow #app:not(.onhome):not([hidden])~.rot{position:fixed;inset:0;z-index:80;display:grid;place-content:center;justify-items:center;gap:18px;background:var(--bg);font-size:18px;font-weight:600}
 .rot svg{color:var(--accent)}
 
@@ -794,6 +794,14 @@ body.dragsub .pp.sbd{opacity:.4}
 .unk{padding:4px 6px;margin:0 -6px;border:1px solid var(--accent-fill);border-radius:6px;background:var(--accent-bg);color:var(--text)}.scc.on>span:last-child{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}.scc.on>.unk{outline-offset:0;border-radius:6px}
 .scpop{margin:4px 12px 10px;padding:10px;display:grid;gap:10px;background:var(--raise);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 28px #0003}.sccrop{overflow:auto;overscroll-behavior:contain;height:132px;border:1px solid var(--line);border-radius:6px}.scline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.scline input{height:42px;padding:0 12px;width:100%;font-size:16px}.scline input.mono{font:500 17px var(--mono)}.scline .btn{height:42px}.scdel{justify-self:start;padding:4px 0;font-size:13.5px;color:var(--bad)}
 .scask{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line);background:var(--raise)}.scask[hidden]{display:none}.phone .scmodal>.mh{align-items:center}.phone .scmodal>.mh h2,.phone .scmodal>.mh .sumtools,.phone .scmodal>.mh .xbtn{grid-row:1}
+/* rugby: no match minutes, so no minute column */
+.nomin{--cols:88px minmax(120px,1fr) minmax(120px,1.2fr) 84px 64px}@media (max-width:1180px){.nomin{--cols:84px minmax(100px,1fr) minmax(100px,1fr) 70px 56px}}
+.nomin .c-min,.nomin .nmin,.nomin #stMin,.nomin #minNow,.nomin .lh span:nth-child(2){display:none}.nomin .lr.marker .mlabel{grid-column:2/4}
+.touch .nomin .hk .hkb{flex:1 1 auto;min-width:min-content;padding:0 8px 0 7px;gap:6px}.touch .nomin .hk .hkb span{overflow:visible}
+.nomin .sumnr{grid-template-columns:96px minmax(0,1fr)}.phone .nomin .sumnr{grid-template-columns:60px minmax(0,1fr)}
+.phone .nomin .sum .lr{grid-template-columns:60px minmax(0,1fr) minmax(0,1fr) minmax(24px,auto)}.phone .nomin .sum .lr.marker .mlabel{grid-column:2/5}
+.phone .nomin .sclist .lr{grid-template-columns:72px minmax(0,1fr) minmax(0,1.15fr) 40px}
+.tucomp.nm,.turow.nm{grid-template-columns:70px 1fr 1fr 46px 50px}.tunr.nm{grid-template-columns:64px 1fr}
 </style>
 </head>
 <body>
@@ -872,8 +880,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798407577"></script>
-<script src="logic.js?v=1798407577"></script>
-<script src="app.js?v=1798407577"></script>
+<script src="config.js?v=1798408065"></script>
+<script src="logic.js?v=1798408065"></script>
+<script src="app.js?v=1798408065"></script>
 </body>
 </html>
