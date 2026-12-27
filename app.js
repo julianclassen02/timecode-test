@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 239;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 240;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -422,13 +422,15 @@
   }
 
   /* ================= account: email, password, delete ================= */
-  function openAccount() {
+  function openAccount(more) {
+    more = more === true;  /* Manage account folded out */
     function row(label, value, go) { return h('div', { class: 'grow' }, h('span', { class: 'gc', text: label }), h('span', { class: 'gn', text: value, title: value }), go && h('button', { class: 'btn sm', text: 'Change', 'aria-label': 'Change ' + label.toLowerCase(), onclick: go })); }
-    openPage('Account', h('div', { class: 'mb accl' }, h('div', { class: 'glist' }, row('Email', S.email), row('Password', '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022', changePass))),
-      [h('button', { class: 'btn danger', text: 'Delete account', onclick: dropAccount })]);
+    var inner = h('div', { class: 'accm', hidden: !more }, h('button', { class: 'btn danger', text: 'Delete account', onclick: dropAccount }));
+    var fold = h('button', { class: 'grow accfold', type: 'button', 'aria-expanded': String(more), onclick: function () { inner.hidden = !inner.hidden; fold.setAttribute('aria-expanded', String(!inner.hidden)); if (!inner.hidden && inner.animate && !calm()) inner.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'ease-out' }); } }, h('span', { class: 'gn', text: 'Manage account' }), (function () { var e = h('span', { class: 'chev', 'aria-hidden': 'true' }); e.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.500l6 6 6-6"/></svg>'; return e; })());
+    openPage('Account', h('div', { class: 'mb accl' }, h('div', { class: 'glist' }, row('Email', S.email), row('Password', '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022', changePass), fold, inner)));
   }
   /* Every change asks for the current password first. fields: [id, label, type, autocomplete]; run gets the values and returns an error text or nothing. */
-  function accountForm(title, note, fields, word, danger, run) {
+  function accountForm(title, note, fields, word, danger, run, back) {
     var err = h('div', { class: 'err', role: 'alert' }), inps = fields.map(function (f) { return h('input', { type: f[2], id: f[0], autocomplete: f[3], spellcheck: 'false' }); });
     var go = h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), type: 'submit', form: 'accForm', text: word });
     var body = h('form', { class: 'mb accf', id: 'accForm', novalidate: true, onsubmit: async function (e) {
@@ -437,10 +439,14 @@
       go.disabled = true;
       try { err.textContent = await run(v) || ''; } catch (x) { err.textContent = authWhy(x); }
       go.disabled = false; if (err.textContent && at.isConnected) at.focus();
-    } }, note ? h('p', { text: note }) : null);
+    } } );
+    [].concat(note || []).forEach(function (t) { body.appendChild(h('p', { text: t })); });
     fields.forEach(function (f, i) { body.appendChild(h('div', null, h('div', { class: 'label' }, h('label', { for: f[0], text: f[1] })), inps[i])); });
     body.appendChild(err);
-    openPage(title, body, [go], openAccount); inps[0].focus({ preventScroll: true });
+    openPage(title, body, [go], back || openAccount); inps[0].focus({ preventScroll: true });
+    /* a phone keyboard makes the window shorter: keep the field in view above it */
+    var see = function () { if (!body.isConnected) { if (window.visualViewport) visualViewport.removeEventListener('resize', see); return; } setTimeout(function () { var a = document.activeElement; if (a && body.contains(a)) body.scrollTop = Math.max(0, a.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 16 - body.clientHeight); }, 60); };
+    if (window.visualViewport) visualViewport.addEventListener('resize', see);
   }
   async function wrongPass(p) {
     if (!p) return 'Enter your password.';
@@ -455,18 +461,19 @@
       openAccount(); toast('Password changed');
     });
   }
+  function manageAcc() { openAccount(true); }
   function dropAccount() {
     var c0 = credits();
     if (c0 && c0.own && !c0.cancelling) {
-      openPage('Cancel your plan first', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'Your ' + planOf(c0.plan).name + ' plan would go on renewing. Cancel it, then delete your account.' })), [h('button', { class: 'btn primary', text: 'Manage plan', onclick: function () { openManage(); } })], openAccount); return;
+      openPage('Cancel your plan first', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'Your ' + planOf(c0.plan).name + ' plan would go on renewing. Cancel it, then delete your account.' })), [h('button', { class: 'btn primary', text: 'Manage plan', onclick: function () { openManage(); } })], manageAcc); return;
     }
     var own = groups.filter(function (g) { return g.owner && g.members.length > 1; }).map(function (g) { return g.name; }), cr = credits();
     var note = 'All your matches, logs and notes will be deleted, also for anyone you shared them with. ' +
       (own.length ? (own.length > 2 ? 'The ' + own.length + ' groups you own' : own.join(' and ')) + ' will be deleted for everyone. ' : '') +
-      (cr && cr.own ? 'The rest of your ' + planOf(cr.plan).name + ' plan will be lost. ' : '') + 'This action cannot be undone.';
-    accountForm('Delete account', note, [['acPass', 'Password', 'password', 'current-password']], 'Send code', true, async function (v) {
+      (cr && cr.own ? 'The rest of your ' + planOf(cr.plan).name + ' plan will be lost. ' : '') + 'This cannot be undone.';
+    accountForm('Delete account', [note, 'Enter your password and we will email a 6\u2011digit code to ' + S.email + '. You need that code on the next page to delete your account.'], [['acPass', 'Password', 'password', 'current-password']], 'Send code', true, async function (v) {
       return await sendCode(v[0]) || dropCode(v[0]);
-    });
+    }, manageAcc);
   }
   /* The server checks the password and emails the code. Returns an error text or nothing. */
   async function sendCode(pass) {
@@ -475,20 +482,20 @@
     return !e ? '' : e === 'wrong_password' ? 'Wrong password.' : e === 'wait' ? 'Wait a minute before asking for another code.' : e === 'limit' ? 'Too many codes today. Try again tomorrow.' : 'The code could not be sent. Try again.';
   }
   function dropCode(pass) {
-    accountForm('Delete account', 'Enter the 6-digit code we sent to ' + S.email + '. This action cannot be undone.', [['acCode', 'Code', 'text', 'one-time-code']], 'Delete account', true, async function (v) {
+    accountForm('Delete account', 'Enter the 6\u2011digit code we sent to ' + S.email + '. It works for 15 minutes.', [['acCode', 'Code', 'text', 'one-time-code']], 'Delete account', true, async function (v) {
       var code = v[0].replace(/\D/g, ''); if (code.length !== 6) return 'Enter the 6-digit code.';
       var r = await sb.rpc('delete_account_with_code', { code: code }); if (r.error) return authWhy(r.error);
       if (r.data === 'plan') return 'Cancel your plan first, in Settings.';
       if (r.data === 'wrong') return 'Wrong code.';
-      if (r.data !== 'ok') return 'That code no longer works. Press Send again.';
+      if (r.data !== 'ok') return 'That code no longer works. Press Resend code.';
       var id = S.uid; clearTimeout(retryT); clearTimeout(cacheT); clearTimeout(notesT); outbox = []; S.uid = null; S.matches = []; S.events = []; S.matchId = null;
       try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('ml:') === 0 && k.indexOf(id) >= 0) localStorage.removeItem(k); }); } catch (e) {}
       if (SCAN) scanDb(function (s) { return s.clear(); });
       closeModal(); $('settingsScrim').hidden = true; await signOut(); toast('Account deleted');
-    });
+    }, Object.assign(dropAccount, { depth: 3 }));
     var inp = $('acCode'); inp.inputMode = 'numeric'; inp.maxLength = 6; inp.classList.add('acode');
     inp.addEventListener('input', function () { inp.value = inp.value.replace(/\D/g, ''); });
-    var again = h('button', { class: 'btn quiet', type: 'button', text: 'Send again', onclick: async function () { again.disabled = true; var e = await sendCode(pass); again.disabled = false; toast(e || 'New code sent'); } });
+    var again = h('button', { class: 'btn stay', type: 'button', text: 'Resend code', onclick: async function () { again.disabled = true; var e = await sendCode(pass); again.disabled = false; toast(e || 'New code sent'); } });
     $('modal').querySelector('.mf .backb').after(again);
   }
 
