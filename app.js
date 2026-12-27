@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 277;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 278;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1167,23 +1167,7 @@
         h('div', { class: 'nmteams' }, teamBox(d, hm, 0, 'Home team colour'), h('span', { class: 'nmv', text: 'vs' }), teamBox(d, aw, 1, 'Away team colour'))),
       h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: 'Competition' }), comp),
       h('div', { class: 'nmrow' }, h('div', { class: 'nmlab' }, h('span', { text: 'Lineups' })), zone, fileIn));
-    var gs = sportGroups(sp), inSp = function (id) { return gs.some(function (g) { return g.id === id; }); };
-    if (gs.length && (!credits() || credits().share)) {
-      /* starts as it was left last time; with only one group there is nothing to choose */
-      var fixed = (df.share || '').split(',').filter(inSp), last = df.share === 'none' ? [] : fixed.length ? fixed : settings().share.split(',').filter(inSp), pick = last.length ? last : gs.length === 1 ? [gs[0].id] : [];
-      var gp = groupPick(pick, function (ids) { pick = ids; keep(); }, 'Choose groups', gs); gp.id = 'nmGroups';
-      var on = h('input', { type: 'checkbox', class: 'switch', id: 'nmShare', checked: last.length > 0, onchange: function () { keep(); if (on.checked && !pick.length) gp.open(); } });
-      var nt = h('input', { type: 'checkbox', class: 'switch', id: 'nmNotes', checked: !!df.notes && last.length > 0, onchange: function () { keep(); } });
-      var keep = function (first) {
-        if (!on.checked) nt.checked = false; nt.disabled = !on.checked; gp.off(!on.checked);
-        d.group_ids = on.checked ? pick.slice() : []; d.share_notes = nt.checked;
-        d.shareBad = function () { if (!on.checked || pick.length) return false; gp.open(); return true; };
-        if (!first && !df.share) setSettings({ share: d.group_ids.concat(settings().share.split(',').filter(function (id) { return groupById(id) && !inSp(id); })).join(',') });
-      };
-      keep(true);
-      body.insertBefore(h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: 'Share' }),
-        h('div', { class: 'nmcomp nmshare' }, h('div', { class: 'checks' }, h('label', { for: 'nmShare' }, on, 'Share logs'), h('label', { for: 'nmNotes' }, nt, 'Add notes')), gp)), body.lastChild);
-    }
+    var share = shareRow(d, sp, df, true); if (share) body.insertBefore(share, body.lastChild);
     var x = h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: closeModal });
     openModal(sp === 'rugby' ? 'New rugby match' : 'New match', body, [links, h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Enter', onclick: go })]);
     var mh = $('modal').querySelector('.mh'); var oldClose = mh.querySelector('button'); if (oldClose) oldClose.replaceWith(x);
@@ -1195,10 +1179,29 @@
     win.ondrop = function (e) { e.preventDefault(); zone.classList.remove('over'); addShots(e.dataTransfer.files); };
     ready(hm);
   }
-  /* ================= scan a paper log (iPhone, test site only for now) =================
+  /* The Share section of New match and Scan log. It starts as it was left last time, or as set in Match defaults. notes: with the box for sharing match notes. */
+  function shareRow(d, sp, df, notes) {
+    var gs = sportGroups(sp), inSp = function (id) { return gs.some(function (g) { return g.id === id; }); };
+    if (!gs.length || (credits() && !credits().share)) return null;
+    /* with only one group there is nothing to choose */
+    var fixed = (df.share || '').split(',').filter(inSp), last = df.share === 'none' ? [] : fixed.length ? fixed : settings().share.split(',').filter(inSp), pick = last.length ? last : gs.length === 1 ? [gs[0].id] : [];
+    var gp = groupPick(pick, function (ids) { pick = ids; keep(); }, 'Choose groups', gs); gp.id = 'nmGroups';
+    var on = h('input', { type: 'checkbox', class: 'switch', id: 'nmShare', checked: last.length > 0, onchange: function () { keep(); if (on.checked && !pick.length) gp.open(); } });
+    var nt = h('input', { type: 'checkbox', class: 'switch', id: 'nmNotes', checked: !!notes && !!df.notes && last.length > 0, onchange: function () { keep(); } });
+    var keep = function (first) {
+      if (!on.checked) nt.checked = false; nt.disabled = !on.checked; gp.off(!on.checked);
+      d.group_ids = on.checked ? pick.slice() : []; d.share_notes = nt.checked;
+      d.shareBad = function () { if (!on.checked || pick.length) return false; gp.open(); return true; };
+      if (!first && !df.share) setSettings({ share: d.group_ids.concat(settings().share.split(',').filter(function (id) { return groupById(id) && !inSp(id); })).join(',') });
+    };
+    keep(true);
+    return h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: 'Share' }),
+      h('div', { class: 'nmcomp nmshare' + (notes ? '' : ' one') }, h('div', { class: 'checks' }, h('label', { for: 'nmShare' }, on, notes ? 'Share logs' : 'Share log'), notes ? h('label', { for: 'nmNotes' }, nt, 'Add notes') : null), gp));
+  }
+  /* ================= scan a paper log =================
      Photos are read one page at a time by the read-log function. Nothing is saved until Save on the check screen.
-     Anything still unclear is kept in periods.scan.check {row id: {t: '20:22:3?', c: '112?', n: 1, d: 1}}; the photos stay on this phone until it is all checked. */
-  var SCAN = PHONE, MAX_PAGES = 8;
+     Anything still unclear is kept in periods.scan.check {row id: {t: '20:22:3?', c: '112?', n: 1, d: 1}}; the photos stay on this device until it is all checked. */
+  var SCAN = true, MAX_PAGES = 8;
   var CLOCK = { KO: ['h1', 0], HT: ['h1', 1], '2H': ['h2', 0], FT: ['h2', 1], ET: ['e1', 0], ETHT: ['e1', 1], ET2: ['e2', 0], AET: ['e2', 1], P: ['p', 0] };
   function toCheck(m) { var c = m && m.periods && m.periods.scan && m.periods.scan.check; return c ? Object.keys(c).length : 0; }
   function scanDb(fn) {
@@ -1214,15 +1217,27 @@
   /* An unlimited, plain file input: iOS then shows its own menu (photo library, take photo, choose file). */
   function pickPhotos(got) {
     var i = h('input', { type: 'file', accept: 'image/*', multiple: true, id: 'scanFile', hidden: true }), old = $('scanFile'); if (old) old.remove();
-    i.addEventListener('change', function () { var l = Array.prototype.filter.call(i.files || [], function (f) { return f && (!f.type || /^image\//.test(f.type)); }); i.remove(); if (l.length) got(l); });
+    i.addEventListener('change', function () { var l = photosOnly(i.files); i.remove(); if (l.length) got(l); });
     document.body.appendChild(i); i.click();
   }
+  /* The box on the main page. On a laptop photos can also be dropped on it. */
+  function scanBox() {
+    var ic = scanIcon(); ic.className = 'ncplus';
+    var b = h('button', { class: 'newcard scanb' + (noScans() ? ' locked' : ''), type: 'button', onclick: function () { startScan(); } }, ic,
+      h('span', { class: 'nctext' }, h('span', { class: 'nct', text: 'Scan log' }), h('span', { class: 'ncs', text: TOUCH ? 'Turn a paper log into a digital one' : 'Drop photos of a paper log here or click to upload' })));
+    if (TOUCH) return b;
+    b.addEventListener('dragover', function (e) { e.preventDefault(); b.classList.add('over'); });
+    b.addEventListener('dragleave', function (e) { if (!b.contains(e.relatedTarget)) b.classList.remove('over'); });
+    b.addEventListener('drop', function (e) { e.preventDefault(); b.classList.remove('over'); var l = photosOnly(e.dataTransfer.files); if (l.length) startScan(l); else toast('Drop photos of the log'); });
+    return b;
+  }
+  function photosOnly(list) { return Array.prototype.filter.call(list || [], function (f) { return f && (!f.type || /^image\//.test(f.type)); }); }
   /* On the live site scanning only works for accounts with plans switched on, everyone else is told to come back. */
-  function startScan() {
+  function startScan(files) {
     if (!credits() && !document.documentElement.classList.contains('testsite')) {
       openModal('Scan log', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'Still in development. Try again soon.' })), [h('button', { class: 'btn primary', text: 'Close', onclick: closeModal })]); return;
     }
-    if (!noScan()) pickPhotos(openScan);
+    if (noScan()) return; if (files) openScan(files); else pickPhotos(openScan);
   }
   /* A page as a JPEG no longer than 2000 px: the size that is sent, shown and kept. */
   function pageImg(file) {
@@ -1270,8 +1285,7 @@
     document.body.appendChild(v); fadeIn(v, 200);
   }
   function openScan(files) {
-    var gid = groupById(homeTab) && (!credits() || credits().share) ? homeTab : null;  /* scanned from a group's tab: the log is shared with that group */
-    var d = { id: uuid(), sport: settings().sport, competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice() }, pages = [], busy = false;
+    var d = { id: uuid(), sport: settings().sport, competition: '', has_et: false, has_pens: false, ct: DEF_CT.slice(), group_ids: [] }, pages = [], busy = false;
     var hm = h('input', { id: 'nmHome', placeholder: 'Home team', autocomplete: 'off' }), aw = h('input', { id: 'nmAway', placeholder: 'Away team', autocomplete: 'off' });
     var now = new Date(), day = h('input', { type: 'date', id: 'scDate', 'aria-label': 'Date', value: now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + ('0' + now.getDate()).slice(-2) });
     var strip = h('div', { class: 'pgs' }), go = h('button', { class: 'btn primary', text: 'Scan', onclick: scan });
@@ -1280,6 +1294,7 @@
       pages.forEach(function (p, i) {
         strip.appendChild(h('span', { class: 'pg' }, h('button', { type: 'button', class: 'pgo', 'aria-label': 'Preview page ' + (i + 1), onclick: function () { previewPage(p.src, 'Page ' + (i + 1)); } }, h('img', { src: p.src, alt: '' })), h('button', { type: 'button', class: 'shotx', 'aria-label': 'Remove page ' + (i + 1), text: '\u00d7', onclick: function () { pages.splice(i, 1); drawPages(); } })));
       });
+      if (!pages.length && !TOUCH) { strip.appendChild(h('button', { type: 'button', class: 'dz', onclick: function () { pickPhotos(addPages); } }, h('span', { class: 'dz1', text: 'Drop photos of the log here' }), h('span', { class: 'dz2', text: 'Or click to upload files' }))); return; }
       if (pages.length < MAX_PAGES) strip.appendChild(h('button', { type: 'button', class: 'pg add', onclick: function () { pickPhotos(addPages); } }, (function () { var s = h('span', { 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 3v14M3 10h14"/></svg>'; return s; })(), 'Add page'));
     }
     async function addPages(list) {
@@ -1298,6 +1313,7 @@
       if (busy) return;
       if (!pages.length) { toast('Add a photo of the log'); return; }
       if (!d.competition) { toast('Enter the competition'); return; }
+      if (d.shareBad && d.shareBad()) { toast('Choose a group, or untick Share log'); return; }
       busy = true; document.activeElement.blur(); var form = $('modal'), kids = Array.prototype.slice.call(form.children, 1), n = 0;
       var lab = h('span', { text: 'Reading log\u2026' }), wait = h('div', { class: 'scwait' }, h('span', { class: 'spin' }), lab);
       kids.forEach(function (k) { k.hidden = true; }); form.appendChild(wait);
@@ -1312,17 +1328,22 @@
       var nm = function (k) { return (pages.filter(function (p) { return p.res[k]; })[0] || { res: {} }).res[k] || ''; };
       var at = new Date((day.value || '2000-01-01') + 'T12:00:00'); if (!day.value || isNaN(at)) at = new Date();
       var m = { id: d.id, user_id: S.uid, home: base.home || nm('home') || 'Home', away: base.away || nm('away') || 'Away', competition: d.competition, sport: d.sport, has_et: d.has_et, has_pens: d.has_pens,
-        lineups: [0, 1].map(function (i) { return { players: [], formation: '', ct: d.ct[i] }; }), periods: {}, group_ids: gid ? [gid] : [], share_notes: false, created_at: at.toISOString() };
+        lineups: [0, 1].map(function (i) { return { players: [], formation: '', ct: d.ct[i] }; }), periods: {}, group_ids: d.group_ids, share_notes: false, created_at: at.toISOString() };
       rows.forEach(function (r) { if (!r.k) placeName(r, m); });
       openCheck(m, rows, pages.map(function (p) { return { src: p.src, w: p.w, h: p.h, x: p.res.cols || {} }; }), true);
     }
     var comp = compFields(d, null, null), cf = comp.querySelector('.cfield'), box = function (l, el) { return h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: l }), el); };
     var body = h('div', { class: 'nmx scx' }, box('Pages', strip),
       box('Teams', h('div', { class: 'nmteams' }, teamBox(d, hm, 0, 'Home team colour'), h('span', { class: 'nmv', text: 'vs' }), teamBox(d, aw, 1, 'Away team colour'))),
-      h('div', { class: 'scduo nmcomp' }, box('Competition', cf), box('Date', h('div', { class: 'cfield' }, day))));
+      h('div', { class: 'scduo nmcomp' }, box('Competition', cf), box('Date', h('div', { class: 'cfield' }, day))), shareRow(d, d.sport, own('def', d.sport), false));
     openModal('Scan log', body, [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), go]);
     $('modal').style.width = 'min(600px,calc(100% - 32px))'; $('modal').style.overflow = 'visible'; $('modal').classList.add('nmmodal');
     drawPages(); addPages(files);
+    /* photos can be dropped anywhere on the window */
+    var win = $('modal'), over = function (o) { var z = strip.querySelector('.dz'); if (z) z.classList.toggle('over', o); };
+    win.ondragover = function (e) { e.preventDefault(); over(true); };
+    win.ondragleave = function (e) { if (!win.contains(e.relatedTarget)) over(false); };
+    win.ondrop = function (e) { e.preventDefault(); over(false); if (!busy) addPages(photosOnly(e.dataTransfer.files)); };
   }
   function scanWhy(e) { var c = e && e.message; return c === 'too_long' ? 'Too much on one page. Take two photos of it.' : c === 'too_many' ? 'This log has been scanned too many times' : c === 'scan_limit' ? 'No scans left this month' : c === 'scan_plan' ? 'Scanning is part of Pro' : /^(no_key|rate_limited|no_sessions|monthly_limit)$/.test(c) ? readErrorText(e) : 'Could not read the log. Try again.'; }
   /* What the reader sent, as rows: t timecode text, m minute text, n name, d description, c clip, un: the parts to check, b: [page, top, bottom] in the photo. */
@@ -1399,6 +1420,7 @@
         if (r.k) { list.appendChild(h('div', { class: 'lr marker' + (CLOCK[r.k][1] ? ' end' : ''), 'data-id': r.id }, tc, h('div', { class: 'c-min' }), h('div', { class: 'mlabel', text: e.what }))); return; }
         list.appendChild(h('div', { class: 'lr', 'data-id': r.id }, tc, h('div', { class: 'c-min', text: e.min_label === '-' ? '' : e.min_label }), cell('n', 'who', r.n, 'Name'), cell('d', 'desc', r.d, 'Description'), cell('c', 'cl', r.c, 'Clip number')));
       });
+      if (!PHONE) list.prepend(h('div', { class: 'lh' }, h('span', { text: 'Timecode' }), h('span', { text: 'Minute' }), h('span', { text: 'Name' }), h('span', { text: 'Description' }), h('span', { text: 'Clip' }), h('span')));
       list.scrollTop = at;
     }
     function shut() { var p = list.querySelector('.scpop'); if (p) p.remove(); if (cur) cur.classList.remove('on'); cur = null; body.classList.remove('typing'); }
@@ -1421,7 +1443,7 @@
         h('button', { class: 'scdel', type: 'button', text: 'Delete row', onclick: function () { var i = rows.indexOf(r); rows.splice(i, 1); if (r.src) gone.push(r.id); dirty = true; draw(); toast('Row deleted', 'Undo', function () { rows.splice(i, 0, r); gone = gone.filter(function (g) { return g !== r.id; }); if (mod.contains(list)) draw(); }); } }));
       row.after(pop); body.classList.add('typing');
       if (crop) {  /* that part of the photo, larger, with the line marked. It can be dragged any way, as the line's place is only the reader's estimate. */
-        var im = crop.firstChild, W = crop.clientWidth * 1.7, H = W * p.h / p.w; im.style.width = W + 'px'; im.style.height = H + 'px';
+        var im = crop.firstChild, W = crop.clientWidth * (PHONE ? 1.7 : 1.15), H = W * p.h / p.w; im.style.width = W + 'px'; im.style.height = H + 'px';
         if (r.b) {
           var top = r.b[1] / 1000 * H, lh = (r.b[2] - r.b[1]) / 1000 * H; im.appendChild(h('div', { class: 'schl', style: 'top:' + (top - 3) + 'px;height:' + (lh + 6) + 'px' }));
           crop.scrollTop = top + lh / 2 - crop.clientHeight / 2;
@@ -1440,6 +1462,7 @@
       if (fresh) S.matches.unshift(m); else S.matches = S.matches.map(function (y) { return y.id === m.id ? m : y; });
       saveMatch(m); o.events.forEach(function (e) { queue('events', 'up', e.id, e); }); gone.forEach(function (id) { queue('events', 'del', id); });
       evMem[m.id] = o.events; evLoading[m.id] = Promise.resolve(o.events);
+      if (fresh && homeTab !== 'mine' && m.group_ids.indexOf(homeTab) < 0) homeTab = 'mine';  /* so the new log is in view */
       closeModal(); renderHome(); toast(savedText(m));
       if (homeTab !== 'mine') (async function (tab) { for (var i = 0; i < 100 && outbox.some(function (o) { return o.id === m.id; }); i++) await new Promise(function (r) { setTimeout(r, 150); }); if (homeTab === tab) fetchGroupLogs(tab); })(homeTab);
       if (fresh) setTimeout(fetchUsage, 3000);
@@ -2931,9 +2954,10 @@
     wrap.appendChild(h('button', { class: 'newcard', onclick: openNewMatch },
       (function () { var s = h('span', { class: 'ncplus', 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 2v16M2 10h16"/></svg>'; return s; })(),
       h('span', { class: 'nctext' }, h('span', { class: 'nct', text: 'New match' }), h('span', { class: 'ncs', text: 'Enter teams, competition and lineup screenshots' }))));
+    if (SCAN) wrap.appendChild(scanBox());
 
     var all = S.matches.filter(function (m) { return !m.ended_at || ofSport(m); }).sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
-    wrap.appendChild(h('div', { class: 'phead' }, h('h1', { text: 'Past matches' }), SCAN && homeTab !== '@me' ? h('button', { class: 'btn scanb' + (noScans() ? ' locked' : ''), type: 'button', onclick: startScan }, scanIcon(), 'Scan log') : null));
+    wrap.appendChild(h('div', { class: 'phead' }, h('h1', { text: 'Past matches' })));
 
     var tabs = sportGroups().length || sharedLogs().length ? groupTabs() : null; if (tabs) wrap.appendChild(tabs);
     var mine = homeTab === 'mine', draw = mine ? drawMine : drawGroupLogs, gq = null;
