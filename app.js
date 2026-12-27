@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 285;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 286;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1875,7 +1875,7 @@
       function plain() {
         row.textContent = ''; row.classList.remove('asking', 'swipe');
         row.appendChild(h.apply(null, ['button', { class: 'pmain', title: 'View log', onclick: function () { if (own) reopenCheck(own); else openSummary(m); }, onpointerenter: pre, onfocus: pre }].concat(matchMain(m, m.mine ? (((S.profile && S.profile.display_name) || '').trim().split(' ')[0] + ' (you)').trim() : m.by, own ? 'To check' : ''))));
-        if (homeTab === '@me') rowDel(row, 'Remove from my list', ask); else if (my) rowDel(row, 'Remove from group', askGroup);
+        if (homeTab === '@me') rowDel(row, 'Remove from my list', ask, plain); else if (my) rowDel(row, 'Remove from group', askGroup, plain);
       }
       /* only your own logs: it leaves this group and stays in your Past matches */
       function askGroup() {
@@ -1910,11 +1910,21 @@
     if (!last || last.mon !== mon) { if (mon) box.appendChild(h('div', { class: 'pmonth', text: mon })); last = h('div', { class: 'pcard' }); last.mon = mon; box.appendChild(last); }
     return last;
   }
-  /* The button that takes a match off the list. On a touch screen it sits beside the row and is swiped into view: the row itself scrolls. */
-  function rowDel(row, label, ask) {
-    var b = h('button', { class: 'pdel', 'aria-label': label, title: label, onclick: ask }); if (!TOUCH) { b.textContent = '\u00d7'; row.appendChild(b); return; }
+  /* The button that takes a match off the list. On a touch screen it sits beside the row and is swiped into view: the row itself scrolls.
+     Only one row is ever open: starting on another one closes a swiped row and takes back an open question. back: draws the row as normal. */
+  var swiped = null;
+  function rowDel(row, label, ask, back) {
+    var b = h('button', { class: 'pdel', 'aria-label': label, title: label, onclick: function () { shutRows(row); ask(); } }); row.shut = back;
+    if (!TOUCH) { b.textContent = '\u00d7'; row.appendChild(b); return; }
     b.appendChild(sIcon('trash')); row.classList.add('swipe'); row.appendChild(b); row.scrollLeft = 0;
-    row.onscroll = function () { if (row.scrollLeft < 12) return; document.querySelectorAll('.prow.swipe').forEach(function (r) { if (r !== row && r.scrollLeft > 0) r.scrollTo({ left: 0, behavior: 'smooth' }); }); };
+    row.ontouchstart = function () { swiped = row; };
+    row.onscroll = function () { if (row === swiped && row.scrollLeft >= 12) shutRows(row); };  /* not a row that is only sliding back */
+  }
+  function shutRows(but) {
+    document.querySelectorAll('.prow.swipe,.prow.asking').forEach(function (r) {
+      if (r === but) return;
+      if (r.classList.contains('asking')) { if (r.shut) r.shut(); } else if (r.scrollLeft > 0) r.scrollTo({ left: 0, behavior: 'smooth' });
+    });
   }
   /* ================= export a finished log ================= */
   function saveFile(blob, name) {
@@ -2987,7 +2997,7 @@
         /* a match that is still being logged on another device can only be ended or left there */
         var off = !m.ended_at && !PHONE && idle.indexOf(m.id) >= 0; row.classList.toggle('off', off);
         if (off) row.appendChild(h('button', { class: 'btn sm primary presume', text: 'Resume', onclick: function (e) { resumeMatch(m.id, e.currentTarget); } }));
-        else if (m.ended_at) rowDel(row, 'Delete match', ask);
+        else if (m.ended_at) rowDel(row, 'Delete match', ask, plain);
       }
       function ask() {
         row.textContent = ''; row.classList.remove('swipe'); row.classList.add('asking');
