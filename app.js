@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 244;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 245;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -266,7 +266,8 @@
       root.classList.toggle('narrow', window.innerWidth < 960);
       if (!v || v.scale > 1.05) return;
       var a = field(), inBox = boxOf(a), turned = wide !== window.innerWidth; wide = window.innerWidth;
-      if (window.scrollY) window.scrollTo(0, 0);
+      /* never while typing in a pop-up: undoing iOS's own scroll halfway through its slide drops the whole page for a moment */
+      if (window.scrollY && !inBox) window.scrollTo(0, 0);
       if (inBox && turned) { a.blur(); inBox = null; }
       if (!inBox) root.style.setProperty('--vvh', Math.round(real(v.height)) + 'px');  /* what the on-screen keyboard leaves free, for the log screen */
       lift();
@@ -279,13 +280,17 @@
       boxes = boxes.concat(moved.filter(function (b) { return boxes.indexOf(b) < 0; }));
       var from = boxes.map(function (b) { var t = shown(b); if (b._up) b._up.cancel(); b.style.translate = y ? '0 ' + -y + 'px' : ''; return t; });
       moved = y ? boxes : []; up = y;
-      /* the new place counts at once, so iOS finds the field in view and does not move the page itself; the eye gets a slide */
-      if (!calm()) requestAnimationFrame(function () { if (up === y) boxes.forEach(function (b, i) { if (b.animate && b.isConnected && Math.abs(from[i] + y) > 1) b._up = b.animate([{ translate: '0 ' + from[i] + 'px' }, { translate: '0 ' + -y + 'px' }], { duration: 280, easing: 'cubic-bezier(.2,.7,.3,1)' }); }); });
+      if (!calm()) (function () { boxes.forEach(function (b, i) { if (b.animate && b.isConnected && Math.abs(from[i] + y) > 1) b._up = b.animate([{ translate: '0 ' + from[i] + 'px' }, { translate: '0 ' + -y + 'px' }], { duration: 280, easing: 'cubic-bezier(.2,.7,.3,1)' }); }); })();
     }
     function unpad() { if (!pad) return; pad.el.style.paddingBottom = pad.was; pad.box.style.height = pad.h; pad.held.forEach(function (x) { x[0].style.minHeight = x[1]; }); pad = null; }
+    function boxes(box) { return box.id === 'modal' && $('settingsScrim').classList.contains('paged') ? [box, $('settings')] : [box]; }
     function lift() {
       var a = field(), box = boxOf(a); if (!v || v.scale > 1.05) return;
       if (!box) { if (up) put([], 0); unpad(); return; }
+      if (tapping || Date.now() < trust) return;
+      if (window.scrollY || v.offsetTop > 1) {  /* iOS has moved the page to the field itself, from where the pop-up was at the tap */
+        if (upTap != null && up !== upTap) { unpad(); put(boxes(box), upTap); } upTap = null; return;
+      }
       var full = parseFloat(root.style.getPropertyValue('--vvh')) || window.innerHeight, open = full - v.height > 150;
       if (open) { guess = 0; try { localStorage.setItem('ml:kb:' + wide, Math.round(full - v.height)); } catch (e) {} }
       var end = v.offsetTop + (!open && Date.now() < guess ? full - kbHeight() : v.height);
@@ -295,7 +300,7 @@
       while (sc && sc !== box.parentNode && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentNode;
       if (sc === box.parentNode) sc = null;
       var y = Math.max(0, sc ? Math.min(need, Math.max(0, max)) : need > max ? Math.max(max, need - 12) : need), rest = need - y;
-      if (y !== now) put(box.id === 'modal' && $('settingsScrim').classList.contains('paged') ? [box, $('settings')] : [box], y);
+      if (y !== now) put(boxes(box), y);
       if (sc && rest > 0) {  /* the title stays on screen: the rest of the way the contents scroll */
         if (!pad || pad.el !== sc) { unpad(); pad = { el: sc, was: sc.style.paddingBottom, box: box, h: box.style.height, held: [] }; box.style.height = box.offsetHeight + 'px'; for (var q = a; q !== sc; q = q.parentNode) pad.held.push([q, q.style.minHeight, q.offsetHeight]); pad.held.forEach(function (x) { x[0].style.minHeight = x[2] + 'px'; }); }
         var to = sc.scrollTop + rest, more = function (n) { sc.style.paddingBottom = parseFloat(getComputedStyle(sc).paddingBottom) + n + 'px'; };
@@ -304,8 +309,22 @@
       }
     }
     keyFit = lift;
-    document.addEventListener('focusin', function () { if (!field()) return; guess = PHONE ? Date.now() + 700 : 0; lift(); if (guess) setTimeout(lift, 750); });
-    document.addEventListener('focusout', function () { setTimeout(lift, 60); });
+    /* iOS scrolls the whole page to centre a field that gets the keyboard, needed or not. A field that is far above the screen while it is
+       being selected gives it nothing to scroll to, so a tap selects the field that way and it is back before anything is drawn. */
+    var tapping = false, trust = 0, from = null, upTap = null;
+    document.addEventListener('touchstart', function (e) { var t = e.touches.length === 1 && e.touches[0]; from = t ? [t.clientX, t.clientY, Date.now()] : null; }, { passive: true });
+    document.addEventListener('touchend', function (e) {
+      var el = e.target, t = e.changedTouches[0], f = from; from = null;
+      if (!f || !e.cancelable || Math.abs(t.clientX - f[0]) > 8 || Math.abs(t.clientY - f[1]) > 8 || Date.now() - f[2] > 450) return;
+      if (!/^(INPUT|TEXTAREA)$/.test(el.tagName) || /checkbox|radio|range|date|button|file/.test(el.type) || el.disabled || el.readOnly || el === document.activeElement) return;
+      if (!boxOf(el) && el.value) return;  /* on the log screen a tap in a text also places the cursor */
+      e.preventDefault(); tapping = true; upTap = up; var was = el.style.transform; el.style.transform = 'translateY(-2000px)';
+      el.focus({ preventScroll: true }); try { el.setSelectionRange(el.value.length, el.value.length); } catch (x) {}
+      requestAnimationFrame(function () { el.style.transform = was; tapping = false; trust = 0; guess = PHONE ? Date.now() + 700 : 0; lift(); if (guess) setTimeout(lift, 750); });
+    }, { passive: false });
+    /* selected in another way, such as the arrows above the keyboard: iOS goes first */
+    document.addEventListener('focusin', function () { if (tapping || !field()) return; upTap = null; trust = Date.now() + 500; setTimeout(lift, 520); });
+    document.addEventListener('focusout', function () { setTimeout(lift, 60); setTimeout(fit, 600); });
     /* the return key puts the keyboard away where it has nothing else to do */
     document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.defaultPrevented && e.target.tagName === 'INPUT' && !e.target.form && e.target.closest('.scrim')) e.target.blur(); });
     fit(); window.addEventListener('resize', fit);
