@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 262;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 263;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1563,14 +1563,19 @@
     delete grpLogs[g.id]; if (homeTab === g.id) homeTab = 'mine';
     await fetchGroups(); renderAll(); if (setHas('g:' + g.id)) openGroups(); return true;
   }
-  function dropRow(g) {
-    var word = g.owner ? 'Delete' : 'Leave', row = h('div', { class: 'sask' });
-    function plain() { row.textContent = ''; row.appendChild(sRow(g.owner ? 'trash' : 'out', word + ' group', '', ask, 'red', true)); }
+  /* A row that asks before it does anything. act(button) returns true if the row is to go back to how it was. */
+  function sAsk(icon, text, cls, question, word, act) {
+    var row = h('div', { class: 'sask' });
+    function plain() { row.textContent = ''; row.appendChild(sRow(icon, text, '', ask, cls, true)); }
     function ask() {
-      row.textContent = ''; var no = h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), yes = h('button', { class: 'btn sm danger', text: word, onclick: async function () { yes.disabled = true; if (!await dropGroup(g)) plain(); } });
-      row.appendChild(h('div', { class: 'srow' }, h('span', { class: 'st gn', text: g.owner ? 'Delete for everyone?' : 'Leave this group?' }), no, yes)); no.focus({ preventScroll: true });
+      row.textContent = ''; var no = h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), yes = h('button', { class: 'btn sm danger', text: word, onclick: async function () { yes.disabled = true; if (await act(yes)) plain(); } });
+      row.appendChild(h('div', { class: 'srow' }, h('span', { class: 'st gn', text: question }), no, yes)); no.focus({ preventScroll: true });
     }
     plain(); return row;
+  }
+  function dropRow(g) {
+    var word = g.owner ? 'Delete' : 'Leave';
+    return sAsk(g.owner ? 'trash' : 'out', word + ' group', 'red', g.owner ? 'Delete for everyone?' : 'Leave this group?', word, async function () { return !await dropGroup(g); });
   }
   function openGroup(id) {
     var g = groupById(id); if (!g) { openGroups(); return; }
@@ -3377,7 +3382,7 @@
         PHONE ? null : sRow('ball', 'Match defaults', settings().def.comp || '', openDefaults)),
       sSect('Help', sRow('help', 'How to use Timecode', '', function () { openTutorial(false, true); }), sRow('fb', 'Feedback', '', openFeedback), sRow('mail', 'Contact support', '', 'mailto:support@timecodelog.com')),
       sSect('About', sRow('doc', 'Terms of Service', '', function () { openDoc('terms'); }), sRow('lock', 'Privacy Policy', '', function () { openDoc('privacy'); }), sRow('info', 'Version', 'BETA \u2022 ' + (APP_VERSION / 10).toFixed(1))),
-      sSect('', sRow('out', 'Sign out', '', function (e) { leave(e.currentTarget.querySelector('.st')); }, '', true)),
+      sSect('', sAsk('out', 'Sign out', '', 'Sign out?', 'Sign out', async function (b) { await leave(b); return !!S.uid; })),
       h('p', { class: 'scopy', text: '\u00a9 2026 Julian Classen' })];
   }
   /* The terms and the privacy policy, taken from their own web pages so there is only one text of each. */
