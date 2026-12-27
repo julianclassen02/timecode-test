@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 241;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 242;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2867,7 +2867,7 @@
   /* One window at a time. A pop-up opened from Settings (openPage) takes its place at the same size, with Back to return; anything else that follows
      an open pop-up glides from the old size to the new one. */
   function calm() { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
-  function slideIn(el, dx) { if (el.animate && !calm()) el.animate([{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'cubic-bezier(.2,.7,.3,1)' }); }
+  function slideIn(el, dx) { if (el.animate && !calm()) el.animate([{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 250, easing: 'cubic-bezier(.2,.7,.3,1)' }); }
   function pageSize() {  /* the size of the Settings window underneath */
     var m = $('modal'), d = $('settings'); if (!m.classList.contains('page') || $('settingsScrim').hidden) return;
     m.style.width = d.offsetWidth + 'px'; m.style.height = d.offsetHeight + 'px';
@@ -2891,7 +2891,7 @@
       /* under a page the Settings window itself stays drawn, only its contents go: an iPhone paints the window later than the contents sliding in, which let the screen behind show through */
       $('settingsScrim').classList.toggle('paged', !!page); } m.style.height = '';
     if (from) Promise.resolve().then(function () {  /* once the caller has set its size */
-      if (!m.animate || calm() || sc.hidden) return; var w = m.offsetWidth, ht = m.offsetHeight, o = { duration: 190, easing: 'cubic-bezier(.2,.7,.3,1)' };
+      if (!m.animate || calm() || sc.hidden) return; var w = m.offsetWidth, ht = m.offsetHeight, o = { duration: 250, easing: 'cubic-bezier(.2,.7,.3,1)' };
       if (Math.abs(w - from[0]) > 1 || Math.abs(ht - from[1]) > 1) m.animate([{ width: from[0] + 'px', height: from[1] + 'px', maxHeight: 'none', overflow: 'hidden' }, { width: w + 'px', height: ht + 'px', maxHeight: 'none', overflow: 'hidden' }], o);
       else if (m.firstChild.textContent === from[2]) return;
       Array.prototype.forEach.call(m.children, function (c) { c.animate([{ opacity: 0 }, { opacity: 1 }], o); });
