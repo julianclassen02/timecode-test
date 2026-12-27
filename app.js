@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 249;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 250;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3195,7 +3195,7 @@
         var n = a.credits.left, pl = planOf(a.credits.plan);
         useSec.appendChild(head(pl.name + ' plan', a.credits.unlimited ? '' : 'Resets ' + resetIn(a.credits.resets)));
         useSec.appendChild(h('div', { class: 'crow' }, a.credits.unlimited ? h('div', { class: 'uunl', text: 'Unlimited sessions' }) : h('div', { class: 'ubig' }, h('b', { text: String(n) }), h('span', { text: n === 1 ? 'session left' : 'sessions left' })),
-          pl.id === 'team' && !a.credits.own ? null : h('button', { class: 'btn buybtn', text: a.credits.own ? 'Manage plan' : 'Choose plan', onclick: function () { if (a.credits.own) openManage(); else openPlans(); } })));
+          pl.id === 'team' && !a.credits.own ? null : h('button', { class: 'btn buybtn' + (a.credits.own ? '' : ' primary'), text: a.credits.own ? 'Manage plan' : 'Upgrade', onclick: function () { if (a.credits.own) openManage(); else openPlans(); } })));
         drawFeedback(); return;
       }
       if (!a.admin) {
