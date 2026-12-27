@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 254;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 255;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1795,7 +1795,8 @@
     if (!pdfKit) pdfKit = Promise.all([new Promise(function (ok, no) { var s = h('script', { src: 'vendor/jspdf.umd.min.js' }); s.onload = ok; s.onerror = no; document.head.appendChild(s); }), font('pdf-regular.ttf'), font('pdf-semibold.ttf')]).catch(function (e) { pdfKit = null; throw e; });
     return pdfKit;
   }
-  async function exportPdf(x, events, score) {
+  async function exportPdf(x, events, score) { var f = await pdfOf(x, events, score); saveFile(f.blob, f.name); }
+  async function pdfOf(x, events, score) {
     var kit = await loadPdfKit(), d = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
     ['regular', 'semibold'].forEach(function (n, i) { d.addFileToVFS(n + '.ttf', kit[i + 1]); d.addFont(n + '.ttf', 'tc', i ? 'bold' : 'normal'); });
     var M = 40, W = d.internal.pageSize.getWidth(), H = d.internal.pageSize.getHeight(), end = H - 46, y = 0;
@@ -1827,13 +1828,32 @@
       notes.forEach(function (n) { font(false, 10); var lines = d.splitTextToSize(n.t, W - M - cols[2]); room(lines.length * 13 + 6); font(false, 10, '#777777'); d.text(n.tc != null ? tcShort(n.tc) : '', cols[0], y + 13); d.text(String(n.min || ''), cols[1], y + 13); font(false, 10); lines.forEach(function (t, i) { d.text(t, cols[2], y + 13 + i * 13); }); y += lines.length * 13 + 5; });
     }
     var n = d.getNumberOfPages(); for (var i = 1; i <= n; i++) { d.setPage(i); font(false, 8, '#8a8a8a'); d.text('Timecode', M, H - 24); d.text(i + ' / ' + n, W - M, H - 24, { align: 'right' }); }
-    saveFile(d.output('blob'), fileName(x, score, 'pdf'));
+    return { blob: d.output('blob'), name: fileName(x, score, 'pdf') };
   }
   function cssHex(c) { var k = document.createElement('canvas').getContext('2d'); k.fillStyle = c; return /^#/.test(k.fillStyle) ? k.fillStyle : '#888888'; }
-  /* An icon that opens a two-line list: CSV or PDF. */
+  var EXPORT_ICON = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.500M7.500 8 12 3.500 16.500 8"/><path d="M4 14.500v4A2 2 0 0 0 6 20.500h12a2 2 0 0 0 2-2v-4"/></svg>';
+  /* iPhone and iPad: one tap opens the system's share sheet with the PDF. iOS only opens it straight after a tap, so warm() makes the file beforehand, and again after an edit. */
+  function shareBtn(get) {
+    var ready = null, making = null, timer;
+    function key(g) { return JSON.stringify([g.score, g.x.home, g.x.away, g.x.competition, g.x.notes, g.events]); }
+    function make() {
+      var g = get(); if (!g) return Promise.resolve(null); var k = key(g); if (ready && ready.k === k) return Promise.resolve(ready); if (making && making.k === k) return making.p;
+      var p = pdfOf(g.x, g.events, g.score).then(function (f) { ready = { k: k, f: f }; return ready; }); making = { k: k, p: p }; p.catch(function () {}).then(function () { if (making && making.p === p) making = null; }); return p;
+    }
+    var btn = h('button', { class: 'iconbtn shrb', 'aria-label': 'Share PDF', title: 'Share PDF', onclick: function () {
+      var g = get(); if (!g) { toast('Still loading, try again'); return; }
+      if (ready && ready.k === key(g)) { saveFile(ready.f.blob, ready.f.name); return; }
+      btn.disabled = true; make().then(function (r) { saveFile(r.f.blob, r.f.name); }, function () { toast('Could not make the file. Check your connection.'); }).then(function () { btn.disabled = false; });
+    } });
+    btn.innerHTML = EXPORT_ICON;
+    btn.warm = function () { clearTimeout(timer); timer = setTimeout(function () { if (btn.isConnected) make().catch(function () {}); }, 600); };  /* once the sheet has come to rest */
+    return btn;
+  }
+  /* An icon that opens a two-line list: CSV or PDF. On touch screens it is the button above. */
   function exportBtn(get) {
+    if (TOUCH) return shareBtn(get);
     var list = h('div', { class: 'gpl expl', hidden: true, role: 'menu' }), btn = h('button', { class: 'iconbtn shrb', 'aria-label': 'Export', title: 'Export', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: function () { show(list.hidden); } }), el = h('span', { class: 'gpick' }, btn, list);
-    btn.innerHTML = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.500M7.500 8 12 3.500 16.500 8"/><path d="M4 14.500v4A2 2 0 0 0 6 20.500h12a2 2 0 0 0 2-2v-4"/></svg>';
+    btn.innerHTML = EXPORT_ICON;
     function away(e) { if (!el.contains(e.target)) show(false); }
     function esc(e) { if (e.key !== 'Escape') return; if (el.isConnected) { e.preventDefault(); e.stopPropagation(); btn.focus(); } show(false); }
     function show(o) { list.hidden = !o; btn.setAttribute('aria-expanded', String(o)); window.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc, true); if (o) { window.addEventListener('pointerdown', away, true); window.addEventListener('keydown', esc, true); } }
@@ -3121,7 +3141,7 @@
     var last = null, ready = false, editing = false, tools = h('span', { class: 'sumtools' });
     if (!x.shared && x.ended_at && !PHONE) { var ed = h('button', { class: 'iconbtn shrb', 'aria-label': 'Edit', title: 'Edit', 'aria-pressed': 'false', onclick: function () { if (!ready) { toast('Still loading, try again'); return; } editing = !editing; ed.setAttribute('aria-pressed', String(editing)); ed.title = editing ? 'Done editing' : 'Edit'; repaint(); } }, noteIcon()); tools.appendChild(ed); }
     if (!x.shared && x.ended_at) { var sb1 = h('button', { class: 'iconbtn shrb', 'aria-label': 'Share', title: 'Share', onclick: function () { openShare(x); } }, groupIcon()); tools.appendChild(sb1); }
-    tools.appendChild(exportBtn(function () { return last && { x: x, events: last, score: L.scoreText(x.shared ? x.score : L.scoreOf(last, goalKeys())) }; }));
+    var exp = exportBtn(function () { return last && { x: x, events: last, score: L.scoreText(x.shared ? x.score : L.scoreOf(last, goalKeys())) }; }); tools.appendChild(exp);
     xb.before(tools);
     function repaint() { shown = ''; paint(last); }
     /* Every change saves by itself, like in the live log. The score follows when an edit adds or removes a goal. */
@@ -3159,7 +3179,7 @@
       var keep = body.scrollTop; painted = true; shown = key;
       body.textContent = '';
       requestAnimationFrame(function () { body.scrollTop = keep; });
-      last = events; var sc = x.shared ? (x.score || { h: 0, a: 0 }) : L.scoreOf(events, goalKeys()), rows = events.filter(function (r) { return r.kind !== 'marker'; });
+      last = events; if (exp.warm) exp.warm(); var sc = x.shared ? (x.score || { h: 0, a: 0 }) : L.scoreOf(events, goalKeys()), rows = events.filter(function (r) { return r.kind !== 'marker'; });
       var pos = rows.filter(function (r) { return toneOfRow(r) === 'pos'; }).length, neg = rows.filter(function (r) { return toneOfRow(r) === 'neg'; }).length;
       m.querySelector('.mh h2').textContent = x.home + ' ' + L.scoreText(sc) + ' ' + x.away;
       var hh = m.querySelector('.mh h2'), meta = m.querySelector('.mh .summeta');
