@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 258;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 259;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -285,7 +285,7 @@
       if (!calm()) (function () { boxes.forEach(function (b, i) { if (b.animate && b.isConnected && Math.abs(from[i] + y) > 1) b._up = b.animate([{ translate: '0 ' + from[i] + 'px' }, { translate: '0 ' + -y + 'px' }], { duration: 280, easing: 'cubic-bezier(.2,.7,.3,1)' }); }); })();
     }
     function unpad() { if (!pad) return; pad.el.style.paddingBottom = pad.was; pad.box.style.height = pad.h; pad.held.forEach(function (x) { x[0].style.minHeight = x[1]; }); pad = null; }
-    function boxes(box) { return box.id === 'modal' && $('settingsScrim').classList.contains('paged') ? [box, $('settings')] : [box]; }
+    function boxes(box) { return [box]; }
     function lift() {
       var a = field(), box = boxOf(a); if (!v || v.scale > 1.05) return;
       if (!box) { if (up) put([], 0); unpad(); return; }
@@ -516,18 +516,17 @@
   }
 
   /* ================= account: email, password, delete ================= */
-  function openAccount(more) {
-    more = more === true;  /* Manage account folded out */
-    function row(label, value, go) { return h('div', { class: 'grow' }, h('span', { class: 'gc', text: label }), h('span', { class: 'gn', text: value, title: value }), go && h('button', { class: 'btn sm', text: 'Change', 'aria-label': 'Change ' + label.toLowerCase(), onclick: go })); }
-    var inner = h('div', { class: 'accm', hidden: !more }, h('button', { class: 'btn danger', text: 'Delete account', onclick: dropAccount }));
-    var fold = h('button', { class: 'grow accfold', type: 'button', 'aria-expanded': String(more), onclick: function () { inner.hidden = !inner.hidden; fold.setAttribute('aria-expanded', String(!inner.hidden)); if (!inner.hidden && inner.animate && !calm()) inner.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'ease-out' }); } }, h('span', { class: 'gn', text: 'Manage account' }), (function () { var e = h('span', { class: 'chev', 'aria-hidden': 'true' }); e.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.500l6 6 6-6"/></svg>'; return e; })());
-    openPage('Account', h('div', { class: 'mb accl' }, h('div', { class: 'glist' }, row('Email', S.email), row('Password', '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022', changePass), fold, inner)));
+  function openAccount() {
+    sPage('account', 'Account', function () { return [
+      sSect('Details', sRow('user', 'Name', (S.profile && S.profile.display_name) || ''), sRow('mail', 'Email', S.email)),
+      sSect('Security', sRow('lock', 'Change password', '', changePass)),
+      sSect('', sRow('trash', 'Delete account', '', dropAccount, 'red'))]; });
   }
   /* Every change asks for the current password first. fields: [id, label, type, autocomplete]; run gets the values and returns an error text or nothing. */
   function accountForm(title, note, fields, word, danger, run, back) {
-    var err = h('div', { class: 'err', role: 'alert' }), inps = fields.map(function (f) { return h('input', { type: f[2], id: f[0], autocomplete: f[3], spellcheck: 'false' }); });
-    var go = h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), type: 'submit', form: 'accForm', text: word });
-    var body = h('form', { class: 'mb accf', id: 'accForm', novalidate: true, onsubmit: async function (e) {
+    var fid = 'accForm' + (back && back.depth || ''), err = h('div', { class: 'err', role: 'alert' }), inps = fields.map(function (f) { return h('input', { type: f[2], id: f[0], autocomplete: f[3], spellcheck: 'false' }); });
+    var go = h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), type: 'submit', form: fid, text: word });
+    var body = h('form', { class: 'mb accf', id: fid, novalidate: true, onsubmit: async function (e) {
       e.preventDefault(); if (go.disabled) return; err.textContent = '';
       var v = inps.map(function (i) { return i.type === 'email' ? i.value.trim().toLowerCase() : i.value; }), at = inps[0];
       go.disabled = true;
@@ -537,7 +536,7 @@
     [].concat(note || []).forEach(function (t) { body.appendChild(h('p', { text: t })); });
     fields.forEach(function (f, i) { body.appendChild(h('div', null, h('div', { class: 'label' }, h('label', { for: f[0], text: f[1] })), inps[i])); });
     body.appendChild(err);
-    openPage(title, body, [go], back || openAccount); ready(inps[0]);
+    openPage(title, body, [go], back || openAccount, null, fid === 'accForm' ? title : fid); ready(inps[0]);
   }
   async function wrongPass(p) {
     if (!p) return 'Enter your password.';
@@ -552,11 +551,10 @@
       openAccount(); toast('Password changed');
     });
   }
-  function manageAcc() { openAccount(true); }
   function dropAccount() {
     var c0 = credits();
     if (c0 && c0.own && !c0.cancelling) {
-      openPage('Cancel your plan first', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'Your ' + planOf(c0.plan).name + ' plan would go on renewing. Cancel it, then delete your account.' })), [h('button', { class: 'btn primary', text: 'Manage plan', onclick: function () { openManage(); } })], manageAcc); return;
+      openPage('Cancel your plan first', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'Your ' + planOf(c0.plan).name + ' plan would go on renewing. Cancel it, then delete your account.' })), [h('button', { class: 'btn primary', text: 'Manage plan', onclick: function () { openManage(); } })], openAccount); return;
     }
     var own = groups.filter(function (g) { return g.owner && g.members.length > 1; }).map(function (g) { return g.name; }), cr = credits();
     var note = 'All your matches, logs and notes will be deleted, also for anyone you shared them with. ' +
@@ -564,7 +562,7 @@
       (cr && cr.own ? 'The rest of your ' + planOf(cr.plan).name + ' plan will be lost. ' : '') + 'This cannot be undone.';
     accountForm('Delete account', [note, 'Enter your password and we will email a 6\u2011digit code to ' + S.email + '. You need that code on the next page to delete your account.'], [['acPass', 'Password', 'password', 'current-password']], 'Send code', true, async function (v) {
       return await sendCode(v[0]) || dropCode(v[0]);
-    }, manageAcc);
+    }, openAccount);
   }
   /* The server checks the password and emails the code. Returns an error text or nothing. */
   async function sendCode(pass) {
@@ -587,7 +585,7 @@
     var inp = $('acCode'); inp.inputMode = 'numeric'; inp.maxLength = 6; inp.classList.add('acode');
     inp.addEventListener('input', function () { inp.value = inp.value.replace(/\D/g, ''); });
     var again = h('button', { class: 'btn stay', type: 'button', text: 'Resend code', onclick: async function () { again.disabled = true; var e = await sendCode(pass); again.disabled = false; toast(e || 'New code sent'); } });
-    $('modal').querySelector('.mf .backb').after(again);
+    win().querySelector('.sfoot').appendChild(again);
   }
 
   function pendingIds(table) {
@@ -630,7 +628,7 @@
   async function fetchUsage() {
     try {
       var r = await sb.functions.invoke('admin-stats', { body: {} });
-      if (r && !r.error && r.data && r.data.ok) { var was = (readUsageCache() || {}).admin; try { localStorage.setItem(usageKey(), JSON.stringify(r.data)); } catch (e) {} document.querySelectorAll('.scanb').forEach(function (b) { b.classList.toggle('locked', noScans()); }); if (was !== r.data.admin) { if (!match()) renderHome(); document.title = tabTitle(); } return r.data; }
+      if (r && !r.error && r.data && r.data.ok) { var was = (readUsageCache() || {}).admin; try { localStorage.setItem(usageKey(), JSON.stringify(r.data)); } catch (e) {} document.querySelectorAll('.scanb').forEach(function (b) { b.classList.toggle('locked', noScans()); }); if (was !== r.data.admin) { if (!match()) renderHome(); document.title = tabTitle(); } sRedraw(); return r.data; }
     } catch (e) { /* offline */ }
     return null;
   }
@@ -784,9 +782,9 @@
   function openPlans(title, to, only) {  /* to: the plan to start at, only: show just this plan */
     var c = credits() || {}, mine = planOf(c.plan), grid = h('div', { class: 'plans' });
     PLANS.forEach(function (p) {
-      if (only && p.id !== only) return;
+      if (only ? p.id !== only : setOpen() && p.id === 'free') return;
       var on = p === mine, foot = h('span');
-      if (on) foot = c.own ? h('button', { class: 'btn', text: 'Manage plan', onclick: function () { openManage(title, function () { openPlans(title, null, only); }); } }) : h('span', { class: 'pcur', text: 'Current plan' });
+      if (on) foot = c.own && !setOpen() ? h('button', { class: 'btn', text: 'Manage plan', onclick: function () { openManage(title, function () { openPlans(title, null, only); }); } }) : h('span', { class: 'pcur', text: 'Current plan' });
       else if (p.id === 'team') foot = h('a', { class: 'btn', href: 'mailto:support@timecodelog.com?subject=' + encodeURIComponent('Timecode Team plan'), text: 'Contact us' });
       else if (mine.id === 'team') foot = h('span');
       else if (p.price) foot = c.next_plan === p.id ? h('span', { class: 'pcur', text: 'From ' + dayText(c.ends) }) : h('button', { class: 'btn' + (p.id === 'pro' ? ' primary' : ''), text: 'Choose ' + p.name, onclick: function () { confirmPlan(p, title, only); } });
@@ -795,8 +793,8 @@
         h('div', { class: 'pnum' }, h('b', { text: p.n }), p.id === 'team' ? ' sessions' : ' sessions a month'),
         (function () { var ul = h('ul'); p.has.forEach(function (t) { ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); return ul; })(), foot));
     });
-    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''));
-    if (to) { var box = grid.parentNode, el = grid.children[PLANS.indexOf(planOf(to))]; box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; }
+    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''), 'plans');
+    if (to) { var box = grid.closest('.sb') || grid.parentNode, el = grid.querySelector('[aria-label="' + planOf(to).name + '"]'); box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; }
   }
   function dayText(d) { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); }
   async function planCall(body) {
@@ -812,7 +810,7 @@
     if (!away || document.hidden || Date.now() - away.at < 1000) return; var a = away; away = null; if (a.reset) a.reset();
     [0, 4000].forEach(function (t) { setTimeout(async function () {
       if (a.done || away) return; await fetchUsage(); if (planSig() === a.was) return;
-      a.done = true; renderIfSettings(); if (a.btn && a.btn.isConnected && !$('modalScrim').hidden) openManage(); toast('Your plan is up to date');
+      a.done = true; renderIfSettings(); if (a.btn && a.btn.isConnected && (setOpen() || !$('modalScrim').hidden)) openManage(); toast('Your plan is up to date');
     }, t); });
   }
   document.addEventListener('visibilitychange', backFromStripe); ['pageshow', 'focus'].forEach(function (e) { window.addEventListener(e, backFromStripe); }); document.addEventListener('pointerdown', backFromStripe, true);
@@ -835,10 +833,34 @@
         line('Renews every year at \u00a3' + p.price + ' until you cancel. We email you about 30 days and 7 days before.'),
         down ? null : line(up ? 'You can reverse this within 14 days by emailing support@timecodelog.com.' : 'Cancel within 14 days of paying for a full refund.')),
       h('label', { class: 'buyok', for: 'buyOk' }, ok, h('span', null, 'I agree to the ', h('a', { href: 'terms.html', target: '_blank', rel: 'noopener', text: 'Terms of Service' }), ' and want my plan to start ' + (down ? 'on that date.' : 'straight away.')))),
-      [go], function () { openPlans(title, null, only); }, 'buym' + (only ? ' solo' : ''));
-    if (only) { var mb = $('modal').querySelector('.mb'); if (mb.scrollHeight > mb.clientHeight) $('modal').classList.add('tight'); }
+      [go], function () { openPlans(title, null, only); }, 'buym' + (only ? ' solo' : ''), 'buy');
+    if (only && !setOpen()) { var mb = $('modal').querySelector('.mb'); if (mb.scrollHeight > mb.clientHeight) $('modal').classList.add('tight'); }
+  }
+  /* The plan page in Settings: what is left this month, the plan, and what can be done with it. */
+  function sBig(n, text, resets, used) { return h('div', { class: 'sbig' }, h('div', null, h('b', { text: String(n) }), h('span', { text: text }), h('em', { text: 'Resets ' + resetIn(resets) })), h('div', { class: 'ubar' + (used >= 100 ? ' full' : '') }, h('i', { style: 'width:' + used + '%' }))); }
+  function usedPc(left, limit) { return limit ? Math.max(0, Math.min(100, Math.round((limit - left) / limit * 100))) : 100; }
+  function openPlan() {
+    sPage('plan', 'Plan', function () {
+      var c = credits(); if (!c) return [];
+      var pl = planOf(c.plan), next = c.next_plan && planOf(c.next_plan), more = PLANS[PLANS.indexOf(pl) + 1];
+      var done = async function (r, msg) { if (!r.ok) return r.error === 'offline' ? 'Connect to the internet and try again' : 'That did not work. Try again.'; await fetchUsage(); toast(msg); return ''; };
+      return [c.unlimited ? h('div', { class: 'sbig' }, h('div', null, h('span', { class: 'uunl', text: 'Unlimited sessions' }))) : sBig(c.left, (c.left === 1 ? 'session' : 'sessions') + ' left this month', c.resets, usedPc(c.left, c.limit)),
+        sSect('Your plan', sRow('card', pl.name, c.own || !pl.price ? '\u00a3' + pl.price + (pl.price ? ' a year' : '') : ''),
+          c.own ? sRow('info', c.cancelling ? 'Ends on' : next ? 'Changes to ' + next.name : 'Renews on', dayText(c.ends)) : null),
+        c.own ? sSect('Manage', sBusy('receipt', 'Payment details and invoices', 'Opening\u2026', async function () { return toStripe(await planCall({ action: 'billing' })) ? '' : 'Could not open the page. Try again.'; }),
+          c.cancelling ? sBusy('card', 'Keep plan', 'Saving\u2026', async function () { return done(await planCall({ action: 'resume' }), 'Your plan will renew'); }) : sRow('x', 'Cancel plan', '', function () { cancelPlan(); }, 'red'),
+          c.cancelling && c.refund_until ? sRow('x', 'End now and refund', '', function () { cancelPlan(); }, 'red') : null) : null,
+        more && !(pl.id === 'team') ? h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', text: 'Upgrade', onclick: function () { openPlans(null, c.own ? more.id : null); } })) : null];
+    }, { sig: function () { return JSON.stringify(credits()); } });
+  }
+  function openUsage() {
+    sPage('plan', 'Usage', function () {
+      var a = readUsageCache(); if (!a) return []; var left = Math.max(0, a.limit - a.used);
+      return [sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', a.resets, usedPc(left, a.limit))];
+    }, { sig: function () { var a = readUsageCache() || {}; return a.limit + '/' + a.used + '/' + a.resets; } });
   }
   function openManage(title, back) {
+    if (setOpen()) { if (credits()) openPlan(); return; }
     var c = credits() || {}; if (!c.own) { openPlans(title); return; }
     var pl = planOf(c.plan), next = c.next_plan && planOf(c.next_plan);
     var more = PLANS[PLANS.indexOf(pl) + 1];
@@ -857,7 +879,7 @@
     var act = function (refund) { return async function () {
       var r = await planCall({ action: 'cancel', refund: refund });
       if (!r.ok) return r.error === 'offline' ? 'Connect to the internet and try again' : r.error === 'too_late' ? 'The 14 days for a refund are over' : 'That did not work. Try again.';
-      await fetchUsage(); renderIfSettings(); if (refund) { if ($('settingsScrim').hidden) closeModal(); else toSettings(); } else openManage(title, back); toast(refund ? 'Plan ended. \u00a3' + (r.refunded / 100).toFixed(r.refunded % 100 ? 2 : 0) + ' is on its way back.' : 'Plan cancelled. You can use it until ' + ends + '.'); return '';
+      await fetchUsage(); renderIfSettings(); if (refund && !setOpen()) closeModal(); else openManage(title, back); toast(refund ? 'Plan ended. \u00a3' + (r.refunded / 100).toFixed(r.refunded % 100 ? 2 : 0) + ' is on its way back.' : 'Plan cancelled. You can use it until ' + ends + '.'); return '';
     }; };
     var keep = ' You keep all your matches.', opt = function (text, btn) { return h('div', { class: 'copt' }, h('p', { text: text }), btn); };
     openPage('Cancel ' + pl.name + '?', h('div', { class: 'mb buyb' },
@@ -865,7 +887,7 @@
       money ? opt(pl.name + ' ends today and you get your money back. You can do this until ' + dayText(c.refund_until) + '.' + keep, busyBtn('danger', 'End now and refund', 'Refunding\u2026', act(true))) : null),
       [], Object.assign(function () { openManage(title, back); }, { depth: 3 }), 'buym');
   }
-  function renderIfSettings() { if (!$('settingsScrim').hidden) { renderSettings(); pageSize(); } }
+  function renderIfSettings() { sRedraw(); }
   /* Back from Stripe's pages: the plan is checked straight away rather than waiting for Stripe's own message. */
   async function paidReturn() {
     var q = /[?&]paid=(cs_[A-Za-z0-9_]+)/.exec(location.search), sw = /[?&]plan=back/.test(location.search); if (!q && !sw) return;
@@ -1357,7 +1379,7 @@
       groups = r.data;
       try { localStorage.setItem('ml:groups:' + uid, JSON.stringify(groups)); } catch (e) {}
       if (homeTab !== 'mine' && homeTab !== '@me' && !groupById(homeTab)) homeTab = 'mine';
-      if (!match()) renderHome();
+      if (!match()) renderHome(); sRedraw();
     } catch (e) { /* offline */ }
     return groups;
   }
@@ -1425,37 +1447,26 @@
     el.take = function () { return ok() ? mail.value.trim().toLowerCase() : ''; }; el.clear = function () { mail.value = ''; b.disabled = true; mail.focus(); };
     return el;
   }
-  /* One window: a new group (name, people, admin setting) on top, your groups below. Nothing is saved until Create. */
+  /* In Settings: your groups and open invites; a new group and each group have their own page. */
   var grpNew = null, grpBack = null;
-  function openGroups(keep) {
-    grpBack = null;
-    if (keep !== true || !grpNew) grpNew = { name: '', typed: '', mails: [], all: false };
-    var d = grpNew, list = h('div', { class: 'glist' });
-    function drawList() {
-    list.textContent = '';
-    groups.forEach(function (g) {
-      var row = h('div', { class: 'grow gsplit' }); list.appendChild(row);
-      function plain() {
-        row.textContent = '';
-        row.appendChild(h('button', { class: 'gopen', onclick: function () { openGroup(g.id); } }, h('span', { class: 'gn', text: g.name }), h('span', { class: 'gc', text: g.members.length + (g.members.length === 1 ? ' member' : ' members') }), h('span', { class: 'gar', 'aria-hidden': 'true', text: '\u203a' })));
-        row.appendChild(h('button', { class: 'gx', 'aria-label': (g.owner ? 'Delete ' : 'Leave ') + g.name, title: g.owner ? 'Delete group' : 'Leave group', text: '\u00d7', onclick: ask }));
-      }
-      function ask() {
-        row.textContent = ''; row.appendChild(h('span', { class: 'gn', text: g.owner ? 'Delete ' + g.name + ' for everyone?' : 'Leave ' + g.name + '?' }));
-        var no = h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), yes = h('button', { class: 'btn sm danger', text: g.owner ? 'Delete' : 'Leave', onclick: async function () { yes.disabled = true; if (!await dropGroup(g)) plain(); } });
-        row.appendChild(h('span', { class: 'pqb' }, no, yes)); no.focus();
-      }
-      plain();
-    });
-    if (!groups.length) list.appendChild(h('div', { class: 'grow gnone', text: 'No groups yet' }));
-    }
-    drawList();
-    var inv = h('div', { class: 'glist' });
-    invites.forEach(function (v) {
-      var join = h('button', { class: 'btn sm primary', text: 'Join', onclick: function () { answer(v, true, join); } });
-      inv.appendChild(h('div', { class: 'grow' }, h('span', { class: 'gn', text: v.name }), h('span', { class: 'gc', text: 'from ' + v.by }), join, h('button', { class: 'gx', 'aria-label': 'Remove invite to ' + v.name, title: 'Remove invite', text: '\u00d7', onclick: function (e) { answer(v, false, e.currentTarget); } })));
-    });
-    async function answer(v, yes, btn) { btn.disabled = true; if (await answerInvite(v, yes)) { if (yes) closeModal(); else openGroups(true); } else btn.disabled = false; }
+  function openGroups() {
+    grpBack = null; if (!setOpen()) openSettings();
+    async function answer(v, yes, btn) { btn.disabled = true; if (!await answerInvite(v, yes)) btn.disabled = false; }
+    sPage('groups', 'Groups', function () {
+      var inv = invites.map(function (v) {
+        var join = h('button', { class: 'btn sm primary', text: 'Join', onclick: function () { answer(v, true, join); } });
+        return h('div', { class: 'srow' }, sIcon('groups'), h('span', { class: 'st', text: v.name }), h('span', { class: 'sv', text: 'from ' + v.by }), join, h('button', { class: 'gx', 'aria-label': 'Remove invite to ' + v.name, title: 'Remove invite', text: '\u00d7', onclick: function (e) { answer(v, false, e.currentTarget); } }));
+      });
+      return [inv.length ? sSect.apply(null, [inv.length === 1 ? 'Invite' : 'Invites'].concat(inv)) : null,
+        sSect.apply(null, ['Your groups'].concat(groups.length ? groups.map(function (g) { return sRow('groups', g.name, g.members.length + (g.members.length === 1 ? ' member' : ' members'), function () { openGroup(g.id); }); }) : [h('div', { class: 'srow gnone', text: 'No groups yet' })])),
+        sSect('', sRow('plus', 'Create new group', '', openNewGroup))];
+    }, { sig: function () { return JSON.stringify([groups, invites]); } });
+    fetchGroups();
+  }
+  /* Nothing is saved until Create; what was typed is still there after going back. */
+  function openNewGroup() {
+    if (!grpNew) grpNew = { name: '', typed: '', mails: [], all: false };
+    var d = grpNew;
     var inp = h('input', { class: 'gname', placeholder: 'Group name', maxlength: '40', 'aria-label': 'Group name', autocomplete: 'off', spellcheck: 'false', value: d.name });
     var chips = h('div', { class: 'gchips' }), me = S.email.toLowerCase();
     var line = emailLine('Add', function (e) { if (addMail(e)) { d.typed = ''; line.clear(); } }, GROUP_MAX), mail = line.firstChild;
@@ -1475,44 +1486,53 @@
       if (!r.ok) { mk.disabled = false; toast(/too_many/.test(r.why) ? 'You have reached 20 groups' : /bad_email/.test(r.why) ? 'Check the email addresses' : /full/.test(r.why) ? 'A group can have up to 50 people' : 'Could not create the group. Check your connection.'); return; }
       if (n) mailInvites(r.data);
       if (link) {
-        var t = await groupCall('group_link', { gid: r.data, make: true }); grpNew = null; await fetchGroups(); openGroup(r.data);
+        var t = await groupCall('group_link', { gid: r.data, make: true }); grpNew = null; await fetchGroups(); if (!setHas('newgroup')) return; openGroup(r.data); setTimeout(function () { sDrop('newgroup'); }, 400);
         if (t.ok) copyLink(t.data, name + ' created, link copied'); else toast(name + ' created. Could not make the link, try again.'); return;
       }
-      grpNew = null; await fetchGroups(); if ($('modal').contains(list) && !$('modalScrim').hidden) openGroups(); toast(name + ' created' + (n ? ', ' + n + ' invited' : ''));
+      grpNew = null; await fetchGroups(); if (setHas('newgroup')) openGroups(); toast(name + ' created' + (n ? ', ' + n + ' invited' : ''));
     }
     inp.addEventListener('input', function () { d.name = inp.value; mk.disabled = !inp.value.trim(); });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); mail.focus(); } });
     mail.value = d.typed; mail.dispatchEvent(new Event('input')); mail.addEventListener('input', function () { d.typed = mail.value; });
     drawChips();
-    groupModal('Groups', [gsec('Create new group', '', inp, line, chips, h('div', { class: 'gmake' }, adminBox(d.all, function (v) { d.all = v; }), mk)), invites.length ? gsec(invites.length === 1 ? 'Invite' : 'Invites', '', inv) : null, gsec('Manage existing groups', 'fill', list)]);
-    var was = JSON.stringify(groups);
-    fetchGroups().then(function () { if ($('modal').contains(list) && JSON.stringify(groups) !== was) drawList(); });
+    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', inp), gsec('Invite people', '', line, chips, adminBox(d.all, function (v) { d.all = v; })), h('div', { class: 'sfoot' }, mk)]; });
+    ready(inp);
   }
-  /* Deleting (or leaving) is only offered in the Manage groups list. */
+  /* After a change the page is drawn again, unless it has been left in the meantime. */
+  function regroup(id) { if (setOpen() ? setHas('g:' + id) : !$('modalScrim').hidden) openGroup(id); }
   async function dropGroup(g) {
     var me = g.members.filter(function (u) { return u.me; })[0];
     var r = g.owner ? await groupCall('delete_group', { gid: g.id }) : await groupCall('remove_group_member', { gid: g.id, uid: me && me.id });
     if (!r.ok) { toast('That did not work. Check your connection.'); return false; }
     if (g.owner) S.matches.forEach(function (x) { if (x.group_ids) x.group_ids = x.group_ids.filter(function (y) { return y !== g.id; }); });
     delete grpLogs[g.id]; if (homeTab === g.id) homeTab = 'mine';
-    await fetchGroups(); renderAll(); openGroups(true); return true;
+    await fetchGroups(); renderAll(); if (setHas('g:' + g.id)) openGroups(); return true;
+  }
+  function dropRow(g) {
+    var word = g.owner ? 'Delete' : 'Leave', row = h('div', { class: 'sask' });
+    function plain() { row.textContent = ''; row.appendChild(sRow(g.owner ? 'trash' : 'out', word + ' group', '', ask, 'red', true)); }
+    function ask() {
+      row.textContent = ''; var no = h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), yes = h('button', { class: 'btn sm danger', text: word, onclick: async function () { yes.disabled = true; if (!await dropGroup(g)) plain(); } });
+      row.appendChild(h('div', { class: 'srow' }, h('span', { class: 'st gn', text: g.owner ? 'Delete for everyone?' : 'Leave this group?' }), no, yes)); no.focus({ preventScroll: true });
+    }
+    plain(); return row;
   }
   function openGroup(id) {
-    var g = groupById(id); if (!g) { openGroups(true); return; }
+    var g = groupById(id); if (!g) { openGroups(); return; }
     var line = emailLine('Invite', async function (to, b) {
       b.disabled = true; var r = await groupCall('invite_to_group', { gid: id, mail: to });
       if (!r.ok) { b.disabled = false; toast(/already_member/.test(r.why) ? 'They are already in this group' : /bad_email/.test(r.why) ? 'Check the email address' : /full/.test(r.why) ? 'This group is full' : /not_admin/.test(r.why) ? 'You are no longer an admin of this group' : 'Could not send the invite. Check your connection.'); return; }
-      mailInvites(id); await fetchGroups(); openGroup(id); toast('Invited ' + to); var again = $('modal').querySelector('input[type=email]'); ready(again);
+      mailInvites(id); await fetchGroups(); regroup(id); toast('Invited ' + to); var again = win().querySelector('input[type=email]'); ready(again);
     }, GROUP_MAX);
     line.appendChild(linkBtn(async function (b) {
       if (g.link) { copyLink(g.link); return; }
       b.disabled = true; var r = await groupCall('group_link', { gid: id, make: true }); b.disabled = false;
       if (!r.ok) { toast('Could not make the link. Check your connection.'); return; }
-      await fetchGroups(); openGroup(id); copyLink(r.data);
+      await fetchGroups(); regroup(id); copyLink(r.data);
     }));
     var lnk = g.admin && g.link ? h('div', { class: 'glink' }, h('span', { text: linkUrl(g.link).replace(/^https?:\/\//, '') }), h('button', { class: 'btn sm', text: 'Copy', onclick: function () { copyLink(g.link); } }), h('button', { class: 'gx', 'aria-label': 'Turn off link', title: 'Turn off link', text: '\u00d7', onclick: async function (e) {
-      e.currentTarget.disabled = true; var r = await groupCall('group_link', { gid: id, make: false }); if (!r.ok) { toast('Could not turn it off. Check your connection.'); openGroup(id); return; }
-      await fetchGroups(); openGroup(id); toast('Link turned off');
+      e.currentTarget.disabled = true; var r = await groupCall('group_link', { gid: id, make: false }); if (!r.ok) { toast('Could not turn it off. Check your connection.'); regroup(id); return; }
+      await fetchGroups(); regroup(id); toast('Link turned off');
     } })) : null;
     var mem = h('div', { class: 'glist' });
     g.members.forEach(function (u) {
@@ -1526,7 +1546,7 @@
         row.textContent = ''; row.appendChild(h('span', { class: 'gn', text: 'Remove ' + u.name + '?' }));
         row.appendChild(h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: plain }), h('button', { class: 'btn sm danger', text: 'Remove', onclick: async function () {
           var r = await groupCall('remove_group_member', { gid: id, uid: u.id }); if (!r.ok) { plain(); toast('Could not remove them. Check your connection.'); return; }
-          await fetchGroups(); openGroup(id);
+          await fetchGroups(); regroup(id);
         } })));
       }
       plain(); mem.appendChild(row);
@@ -1534,20 +1554,20 @@
     (g.invited || []).forEach(function (e) {
       mem.appendChild(h('div', { class: 'grow' }, h('span', { class: 'gn gi2', text: e }), h('span', { class: 'gc', text: 'Invited' }), h('button', { class: 'gx', 'aria-label': 'Cancel invite to ' + e, title: 'Cancel invite', text: '\u00d7', onclick: async function (ev) {
         ev.currentTarget.disabled = true; var r = await groupCall('cancel_invite', { gid: id, mail: e }); if (!r.ok) { toast('Could not cancel it. Check your connection.'); return; }
-        await fetchGroups(); openGroup(id);
+        await fetchGroups(); regroup(id);
       } })));
     });
-    groupModal(g.name, [
-      g.admin ? gsec('Invite people', '', line, lnk) : null,
+    var people = [g.admin ? gsec('Invite people', '', line, lnk) : null,
       g.owner ? adminBox(g.all_admin, async function (v, box) {
         box.disabled = true; var r = await groupCall('set_group_admins', { gid: id, everyone: v }); box.disabled = false;
         if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; }
-        await fetchGroups(); openGroup(id);
-      }) : null,
-      gsec(g.members.length + (g.members.length === 1 ? ' member' : ' members') + ' (max ' + GROUP_MAX + ')', 'fill', mem)],
-      [h('button', { class: 'btn backb', text: 'Back', onclick: function () { var b = grpBack; grpBack = null; if (b) b(); else openGroups(true); } }), h('button', { class: 'btn primary', text: 'Done', onclick: closeModal })]);
+        await fetchGroups(); regroup(id);
+      }) : null], list = gsec(g.members.length + (g.members.length === 1 ? ' member' : ' members') + ' (max ' + GROUP_MAX + ')', 'fill', mem);
+    if (setOpen()) { sPage('g:' + id, g.name, function () { return [list].concat(people, sSect('', dropRow(g))); }); return; }
+    groupModal(g.name, people.concat(list),
+      [h('button', { class: 'btn backb', text: 'Back', onclick: function () { var b = grpBack; grpBack = null; if (b) b(); else openGroups(); } }), h('button', { class: 'btn primary', text: 'Done', onclick: closeModal })]);
   }
-  /* Invites arrive inside the app: a pop-up on the home screen the first time, then a dot on the Groups icon until answered. */
+  /* Invites arrive inside the app: a pop-up on the home screen the first time, then a dot on the Settings icon until answered. */
   function seenInvites() { try { return JSON.parse(localStorage.getItem('ml:inv:' + S.uid)) || []; } catch (e) { return []; } }
   async function fetchInvites() {
     var uid = S.uid; if (!uid) return;
@@ -1558,7 +1578,7 @@
       showInvite();
     } catch (e) { /* offline */ }
   }
-  function markInvites() { var b = $('groupsBtn'); if (b) { b.classList.toggle('dotted', invites.length > 0); b.title = invites.length ? 'Groups (' + invites.length + (invites.length === 1 ? ' invite)' : ' invites)') : 'Groups'; } }
+  function markInvites() { var b = $('gearBtn'); if (b) b.classList.toggle('dotted', invites.length > 0); sRedraw(); }
   async function answerInvite(v, yes) {
     var r = await groupCall('answer_invite', { gid: v.id, accept: yes });
     if (!r.ok && !/no_invite/.test(r.why)) { toast('Could not reach Timecode. Check your connection.'); return false; }
@@ -2779,7 +2799,7 @@
     hs.appendChild(h('div', { class: 'hbar' },
       h('span', { class: 'hname' }, (S.profile && S.profile.display_name) || '', (readUsageCache() || {}).admin ? h('span', { class: 'hadm', text: ' \u00b7 admin' }) : null),
       h('button', { class: 'tcw', type: 'button', 'aria-label': 'Sync timecode', title: 'Sync timecode', onclick: openSync }, h('span', { class: 'hclock', id: 'homeTc' }), syncIcon()),
-      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), h('button', { class: 'iconbtn' + (invites.length ? ' dotted' : ''), id: 'groupsBtn', 'aria-label': 'Groups', title: 'Groups', onclick: openGroups }, groupIcon()), h('button', { class: 'iconbtn', 'aria-label': 'Help', title: 'Help', onclick: function () { openTutorial(false); } }, helpIcon()), h('button', { class: 'iconbtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
+      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), h('button', { class: 'iconbtn', 'aria-label': 'Help', title: 'Help', onclick: function () { openTutorial(false); } }, helpIcon()), h('button', { class: 'iconbtn' + (invites.length ? ' dotted' : ''), id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
     var wrap = h('div', { class: 'hwrap' });
     wrap.appendChild(h('button', { class: 'newcard', onclick: openNewMatch },
       (function () { var s = h('span', { class: 'ncplus', 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 2v16M2 10h16"/></svg>'; return s; })(),
@@ -2980,7 +3000,7 @@
            '<svg class="tuarrow" viewBox="0 0 100 50" fill="none"><path d="M92 9 C 66 9, 40 18, 20 34" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path d="M21 25 L18 36 L29 37" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="tubench"><div class="tubl tudrag"><span class="tup sm">19</span>Schade</div><div class="tubl"><span class="tup sm">14</span>Lewis-Potter</div><div class="tubl"><span class="tup sm">23</span>Yarmoliuk</div></div></div>' },
     { t: 'Notes', d: TOUCH ? 'Tap the <b>pencil</b> to open your notes: each line records the timecode as you start typing. Tap <b>Close notes</b> to return to log screen.' : 'Press <b>Esc</b> to open your notes: each line records the timecode as you start typing. Press <b>Esc</b> again to close notes and return to log screen.',
       pic: '<div class="tuc tunt"><div class="tuesc"><kbd>Esc</kbd></div><div class="tunotes"><div class="tunr"><span class="tutc f">20:09:12</span><span class="tumin f">18\'</span><span>Defensive line too high, space in behind</span></div><div class="tunr"><span class="tutc f">20:15:40</span><span class="tumin f">24\'</span><span>High press working, three turnovers</span></div><div class="tunr"><span class="tutc f">20:21:03</span><span class="tumin f">30\'</span><span>Check VAR angle for the handball</span></div></div></div>' },
-    { t: 'Groups', d: 'Create a <b>group</b> from the home screen and invite your team by email. Shared logs and notes can be viewed by everyone in the group.',
+    { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your team by email. Shared logs and notes can be viewed by everyone in the group.',
       pic: '<div class="tuc tugp"><div class="tugh"><span class="tume"></span><span class="on">Euros 2028</span></div><div class="tugs">Euros</div><div class="tugr"><span class="tutc f">1 Jul</span><span class="tug1"><span class="tud sm" style="background:#8a8a8a"></span>Germany</span><b>2\u20131</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 1</span></div><div class="tugr"><span class="tutc f">25 Jun</span><span class="tug1"><span class="tud sm" style="background:#c8323c"></span>Spain</span><b>0\u20130</b><span class="tug2">England<span class="tud sm" style="background:#b9c4d6"></span></span><span class="tugb">User 2</span></div><div class="tugr"><span class="tutc f">17 Jun</span><span class="tug1"><span class="tud sm" style="background:#e0a62a"></span>Belgium</span><b>1\u20132</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 3</span></div></div>' }
   ];
   var tutI = 0, tutFirst = false;
@@ -3027,8 +3047,7 @@
     }, true);
   }
   /* ================= modal + drawer ================= */
-  /* One window at a time. A pop-up opened from Settings (openPage) takes its place at the same size, with Back to return; anything else that follows
-     an open pop-up glides from the old size to the new one. */
+  /* One window at a time. A pop-up that follows an open one glides from the old size to the new one. */
   function calm() { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
   var GLIDE = 'cubic-bezier(.32,.72,0,1)';  /* quick start, long soft stop, like iPhone Settings */
   function slideIn(el, dx) { if (el.animate && !calm()) el.animate([{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: GLIDE }); }
@@ -3036,29 +3055,20 @@
   function slideAll(box, dx) { Array.prototype.forEach.call(box.children, function (c) { if (c.classList.contains('mh')) slideIn(c.firstChild, dx); else if (c.classList.contains('mf')) Array.prototype.forEach.call(c.children, function (b) { slideIn(b, dx); }); else slideIn(c, dx); }); }
   function fadeIn(el, ms) { if (el.animate && !calm()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-out' }); }
   function fadeOut(el, ms, then) { el.style.pointerEvents = 'none'; if (!el.animate || calm()) { then(); return; } el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' }); setTimeout(then, ms); }
-  function pageSize() {  /* the size of the Settings window underneath */
-    var m = $('modal'), d = $('settings'); if (!m.classList.contains('page') || $('settingsScrim').hidden) return;
-    m.style.width = d.offsetWidth + 'px'; m.style.height = d.offsetHeight + 'px';
-  }
   var pageDepth = 0;
-  function openPage(title, body, footer, back, cls) {
-    var m = $('modal'), inSet = !$('settingsScrim').hidden, was = !$('modalScrim').hidden && m.classList.contains('page'), w = m.style.width, ht = m.style.height, depth = back ? (back.depth || 2) : 1;
-    var mf = (back || inSet ? [h('button', { class: 'btn backb', type: 'button', text: 'Back', onclick: function () { pageDepth = 99; if (back) back(); else toSettings(); } })] : []).concat(footer || []);
+  /* A page of its own in Settings if that is open (key: the same page again is drawn in place), otherwise a pop-up with Back. */
+  function openPage(title, body, footer, back, cls, key) {
+    if (setOpen()) { var f = (footer || []).filter(Boolean); sPage(key || title, title, function () { return [body, f.length ? h.apply(null, ['div', { class: 'sfoot' }].concat(f)) : null]; }, { cls: cls }); return; }
+    var m = $('modal'), was = !$('modalScrim').hidden && m.classList.contains('page'), w = m.style.width, ht = m.style.height, depth = back ? (back.depth || 2) : 1;
+    var mf = (back ? [h('button', { class: 'btn backb', type: 'button', text: 'Back', onclick: function () { pageDepth = 99; back(); } })] : []).concat(footer || []);
     openModal(title, body, mf, true); m.classList.add('page'); if (cls) cls.split(' ').forEach(function (c) { m.classList.add(c); });
-    m.style.width = 'min(600px,calc(100% - 32px))'; if (inSet) pageSize(); else if (was && ht) { m.style.width = w; m.style.height = ht; } else { m.style.height = m.offsetHeight + 'px'; var inner = m.querySelector('.mb'); if (inner) m.style.height = m.offsetHeight + Math.max(0, inner.scrollHeight - inner.clientHeight) + 1 + 'px'; }
-    if (inSet || was) slideAll(m, pageDepth > depth ? -24 : 24);
+    m.style.width = 'min(600px,calc(100% - 32px))'; if (was && ht) { m.style.width = w; m.style.height = ht; } else { m.style.height = m.offsetHeight + 'px'; var inner = m.querySelector('.mb'); if (inner) m.style.height = m.offsetHeight + Math.max(0, inner.scrollHeight - inner.clientHeight) + 1 + 'px'; }
+    if (was) slideAll(m, pageDepth > depth ? -24 : 24);
     pageDepth = depth;
   }
-  function toSettings() {
-    setTimeout(keyFit, 0);
-    $('modalScrim').hidden = true; $('modalScrim').classList.add('cut'); $('settingsScrim').classList.remove('under', 'paged'); pageDepth = 0;
-    slideAll($('settings'), -24);
-  }
   function openModal(title, body, footer, page) {
-    var m = $('modal'), sc = $('modalScrim'), open = !sc.hidden, from = open && (!page || !m.classList.contains('page') && $('settingsScrim').hidden) && [m.offsetWidth, m.offsetHeight, m.firstChild ? m.firstChild.textContent : ''], under = !$('settingsScrim').hidden;
-    sc.classList.toggle('over', under); sc.classList.toggle('cut', under); if (under) { $('settingsScrim').classList.add('under');
-      /* under a page the Settings window itself stays drawn, only its contents go: an iPhone paints the window later than the contents sliding in, which let the screen behind show through */
-      $('settingsScrim').classList.toggle('paged', !!page); } m.style.height = '';
+    var m = $('modal'), sc = $('modalScrim'), open = !sc.hidden, from = open && (!page || !m.classList.contains('page')) && [m.offsetWidth, m.offsetHeight, m.firstChild ? m.firstChild.textContent : ''];
+    m.style.height = '';
     if (from) Promise.resolve().then(function () {  /* once the caller has set its size */
       if (!m.animate || calm() || sc.hidden) return; var w = m.offsetWidth, ht = m.offsetHeight, o = { duration: 250, easing: 'cubic-bezier(.2,.7,.3,1)' };
       if (Math.abs(w - from[0]) > 1 || Math.abs(ht - from[1]) > 1) m.animate([{ width: from[0] + 'px', height: from[1] + 'px', maxHeight: 'none', overflow: 'hidden' }, { width: w + 'px', height: ht + 'px', maxHeight: 'none', overflow: 'hidden' }], o);
@@ -3090,9 +3100,7 @@
   function closeModal() {
     setTimeout(keyFit, 0);
     if (stacked) { unstackModal(); return; }
-    var page = $('modal').classList.contains('page'), set = !$('settingsScrim').hidden; $('modalScrim').hidden = true; summaryOpen = false; pageDepth = 0;
-    /* closing a page closes Settings with it; after any other pop-up Settings is there again */
-    if (set && page) { $('modalScrim').classList.remove('cut'); closeSettings(); } else if (set) $('settingsScrim').classList.remove('under', 'paged');
+    $('modalScrim').hidden = true; summaryOpen = false; pageDepth = 0;
     if (tutAfter) { tutAfter = false; if (S.uid && !settings().tut && !match()) openTutorial(true); } }
   /* Read-only review of a past match, shown over whatever screen the AP was on. Close with the x (or Esc) to return there. */
   var summaryOpen = false;
@@ -3213,123 +3221,175 @@
   });
 
 
-  function openSettings() { renderSettings(); $('settingsScrim').classList.remove('under', 'paged'); $('settingsScrim').hidden = false; }
-  function closeSettings() { $('settingsScrim').hidden = true; renderAll(); }
+  /* ================= settings ================= */
+  /* Settings comes in from the right: the whole screen on iPhone and iPad, a third of it on a laptop. Every page is a layer on top of the one before.
+     On a touch screen a page is swiped away with the system's own scrolling, like the log sheet: a layer scrolls between two stops, page there and page gone. */
+  var sStack = [];
+  function setOpen() { return !$('settingsScrim').hidden; }
+  function setHas(key) { return setOpen() && sStack.some(function (l) { return l.key === key; }); }
+  function win() { return setOpen() && $('modalScrim').hidden && sStack.length ? sStack[sStack.length - 1].pg : $('modal'); }
+  var S_ICONS = {
+    user: '<circle cx="12" cy="8" r="3.600"/><path d="M5 19.500c.6-3.700 3.400-5.500 7-5.500s6.400 1.800 7 5.500"/>', card: '<rect x="3.500" y="6" width="17" height="12.500" rx="2"/><path d="M3.500 10.500h17M7 15h3"/>',
+    groups: '<circle cx="9" cy="8" r="3.200"/><path d="M3 19c.5-3.300 2.900-5 6-5s5.500 1.700 6 5M15.500 5.200a3.200 3.200 0 0 1 0 5.700M17.500 14.300c2 .7 3.200 2.300 3.500 4.700"/>', theme: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+    keys: '<rect x="3" y="6.500" width="18" height="11" rx="2"/><path d="M7 10.500h.01M11 10.500h.01M15 10.500h.01M8.500 14h7"/>', fb: '<path d="M4 5.500h16v11H11l-4.500 3.500v-3.500H4z"/>', mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="2"/><path d="m4.500 7 7.500 6 7.500-6"/>',
+    doc: '<path d="M6.500 3.500h7l4 4v13h-11zM13.500 3.500v4h4M9.500 12.500h5M9.500 16h5"/>', lock: '<rect x="5.500" y="10.500" width="13" height="9" rx="2"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>', trash: '<path d="M4.500 6.500h15M9.500 6.500v-2h5v2M6.500 6.500l.8 13h9.400l.8-13M10.200 10v6M13.800 10v6"/>',
+    out: '<path d="M10 4.500H5.500v15H10M14.500 8l4 4-4 4M18.500 12H9.500"/>', info: '<circle cx="12" cy="12" r="8.200"/><path d="M12 11v5M12 8h.01"/>', chart: '<path d="M4.500 19.500h15M7 16v-5M12 16V6M17 16v-8"/>', plus: '<path d="M12 5.500v13M5.500 12h13"/>',
+    receipt: '<path d="M6 3.500h12v17l-2.400-1.600-2.400 1.600-2.400-1.600-2.400 1.600L6 20.500zM9.500 8.500h5M9.500 12.500h5"/>', x: '<path d="M7 7l10 10M17 7 7 17"/>', go: '<path d="m9 5 7 7-7 7"/>', back: '<path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/>' };
+  function sIcon(n, cls) { var e = h('span', { class: cls || 'si', 'aria-hidden': 'true' }); e.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (cls ? 2 : 1.7) + '" stroke-linecap="round" stroke-linejoin="round">' + S_ICONS[n] + '</svg>'; return e; }
+  function sRow(icon, text, value, go, cls, bare) {  /* go: a function, or the address of a page outside the app */
+    var link = typeof go === 'string', at = { class: 'srow' + (cls ? ' ' + cls : '') + (go ? ' go' : '') };
+    if (link) { at.href = go; if (!/^mailto/.test(go)) { at.target = '_blank'; at.rel = 'noopener'; } } else if (go) { at.type = 'button'; at.onclick = function (e) { go(e); }; }
+    return h(link ? 'a' : go ? 'button' : 'div', at, sIcon(icon), h('span', { class: 'st', text: text }), h('span', { class: 'sv', text: value || '' }), go && !bare ? sIcon('go', 'sc') : null);
+  }
+  /* A row that shows it is working; act() returns an error text or nothing. */
+  function sBusy(icon, text, busy, act) {
+    var r = sRow(icon, text, '', async function () {
+      var v = r.querySelector('.sv'), reset = function () { r.disabled = false; v.textContent = ''; }; r.disabled = true; v.textContent = busy; var bad = await act();
+      if (bad) { reset(); toast(bad); } else if (away && !away.btn) { away.btn = r; away.reset = reset; setTimeout(reset, 3000); }
+    }); return r;
+  }
+  function sSect(label) { var b = h('div', { class: 'scard' }); for (var i = 1; i < arguments.length; i++) if (arguments[i]) b.appendChild(arguments[i]); return h('section', { class: 'ssec' }, label ? h('div', { class: 'label', text: label }) : null, b); }
+  function sFill(l) {
+    var pg = l.pg, sb = pg.querySelector('.sb'), top = sb ? sb.scrollTop : 0, root = sStack[0] === l || !sStack.length; l.sig = l.o.sig ? l.o.sig() : ''; pg.textContent = '';
+    pg.className = 'sp' + (l.o.cls ? ' ' + l.o.cls : ''); pg.setAttribute('aria-label', l.title);
+    pg.appendChild(h('div', { class: 'shd' }, root && !TOUCH ? null : h('button', { class: 'sar', 'aria-label': 'Back', title: 'Back', onclick: function () { if (sStack[0] === l) closeSettings(); else sPop(); } }, sIcon('back', 'sbk')), h('h2', { text: l.title }),
+      TOUCH ? null : h('button', { class: 'sx', 'aria-label': 'Close settings', title: 'Close', text: '\u00d7', onclick: closeSettings })));
+    var col = h('div', { class: 'scl' }); l.make().forEach(function (x) { if (x) col.appendChild(x); });
+    sb = h('div', { class: 'sb' }, col); pg.appendChild(sb); sb.scrollTop = top;
+  }
+  function sMove(el, from, to) { if (el.animate && !calm()) el.animate([from, to], { duration: 350, easing: GLIDE }); }
+  function sX(p) { return p ? 'translateX(' + p + '%)' : 'none'; }
+  function sCover(l, p) { var u = sStack[sStack.indexOf(l) - 1]; l.dim.style.opacity = p; if (u) u.el.style.transform = sX(-25 * p); }  /* p: how far a page covers the one before */
+  function sRest(l) { l.W = l.el.clientWidth; if (TOUCH) l.el.scrollLeft = l.W; }
+  function sLive(l) {
+    if (!TOUCH || !setOpen() || sStack.indexOf(l) < 0) return; l.el.classList.add('live'); sRest(l);
+    l.el.onscroll = function () {
+      if (!l.W || l.el.clientWidth !== l.W || sStack[sStack.length - 1] !== l || !setOpen()) return;
+      var p = Math.max(0, Math.min(1, l.el.scrollLeft / l.W)); sCover(l, p); if (p > .01) return;
+      if (l === sStack[0]) { $('settingsScrim').classList.add('gone'); closeSettings(); } else { var a = document.activeElement; if (a && l.el.contains(a)) a.blur(); sRemove(l); }
+    };
+  }
+  function sRemove(l) { sCover(l, 0); l.el.onscroll = null; l.el.remove(); l.dim.remove(); sStack.splice(sStack.indexOf(l), 1); var t = sStack[sStack.length - 1]; if (t) { t.el.inert = false; sRedraw(); } }
+  /* o.sig: what the page shows, as a text; the page is drawn again when that changes. */
+  function sPage(key, title, make, o) {
+    var at = -1; sStack.forEach(function (x, i) { if (x.key === key) at = i; });
+    if (at >= 0) { var was = sStack[at]; was.title = title; was.make = make; was.o = o || {}; sFill(was); if (at < sStack.length - 1) sPop(at); return; }
+    var u = sStack[sStack.length - 1], l = { key: key, title: title, make: make, o: o || {}, el: h('div', { class: 'lay' }), pg: h('section'), dim: u ? h('div', { class: 'sdim' }) : $('settingsDim') };
+    sFill(l); l.el.appendChild(l.pg); if (u) $('settings').appendChild(l.dim); $('settings').appendChild(l.el); sStack.push(l); sCover(l, 1); sRest(l);
+    if (u) { u.el.inert = true; sMove(l.pg, { transform: sX(100) }, { transform: 'none' }); sMove(l.dim, { opacity: 0 }, { opacity: 1 }); sMove(u.el, { transform: 'none' }, { transform: sX(-25) }); }
+    setTimeout(function () { sLive(l); }, 400);
+  }
+  function sPop(at) {  /* back to page number at, or one page */
+    if (sStack.length < 2) return; if (at == null) at = sStack.length - 2;
+    var l = sStack.pop(), u; while (sStack.length > at + 1) { var m = sStack.pop(); m.el.onscroll = null; m.el.remove(); m.dim.remove(); } u = sStack[at];
+    var a = document.activeElement; if (a && l.el.contains(a)) a.blur();
+    l.el.onscroll = null; l.el.classList.remove('live'); if (TOUCH) l.el.scrollLeft = l.W; l.el.inert = true; l.el.style.pointerEvents = 'none'; l.pg.style.transform = sX(100); l.dim.style.opacity = 0; u.el.style.transform = 'none'; u.el.inert = false;
+    sMove(l.pg, { transform: 'none' }, { transform: sX(100) }); sMove(l.dim, { opacity: 1 }, { opacity: 0 }); sMove(u.el, { transform: sX(-25) }, { transform: 'none' });
+    setTimeout(function () { l.el.remove(); l.dim.remove(); }, calm() ? 0 : 340); sRedraw();
+  }
+  window.addEventListener('resize', function () { if (setOpen()) sStack.forEach(sRest); });  /* turned */
+  function sDrop(key) { sStack.forEach(function (l, i) { if (l.key === key && i && i < sStack.length - 1) { l.el.onscroll = null; l.el.remove(); l.dim.remove(); sStack.splice(i, 1); } }); }
+  function sRedraw() { if (setOpen()) sStack.slice().forEach(function (l) { if (l.o.sig && l.o.sig() !== l.sig) sFill(l); }); }
+
+  function openSettings() {
+    var sc = $('settingsScrim'); sStack = []; $('settings').textContent = ''; sc.classList.remove('gone'); sc.hidden = false;
+    sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, invites.length, effTheme(), settings().useHk, S.profile && S.profile.display_name]); } });
+    fetchUsage();
+  }
+  function closeSettings() {
+    if (!setOpen()) return; var a = document.activeElement; if (a && $('settings').contains(a)) a.blur();
+    $('settingsScrim').hidden = true; renderAll(); setTimeout(function () { if (!setOpen()) { sStack = []; $('settings').textContent = ''; } }, 450);
+  }
+  function usd(n) { return '$' + Number(n).toFixed(2); }
+  function planLine() {
+    var a = readUsageCache(); if (!a) return ''; if (a.admin) return a.remaining_usd == null ? '' : usd(a.remaining_usd) + ' left';
+    return a.credits ? planOf(a.credits.plan).name : '';
+  }
+  function settingsRoot() {
+    var a = readUsageCache();
+    return [
+      sSect('Account', sRow('user', 'Account', (S.profile && S.profile.display_name) || '', openAccount),
+        !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
+        sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : groups.length ? String(groups.length) : '', openGroups)),
+      sSect('App', sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys)),
+      sSect('Help', sRow('fb', 'Feedback', '', openFeedback), sRow('mail', 'Contact support', '', 'mailto:support@timecodelog.com')),
+      sSect('About', sRow('doc', 'Terms of Service', '', 'terms.html'), sRow('lock', 'Privacy Policy', '', 'privacy.html'), sRow('info', 'Version', '(beta) ' + (APP_VERSION / 10).toFixed(1))),
+      sSect('', sRow('out', 'Sign out', '', function (e) { leave(e.currentTarget.querySelector('.st')); }, '', true)),
+      h('p', { class: 'scopy', text: '\u00a9 2026 Julian Classen' })];
+  }
+  function openLook() {
+    sPage('look', 'Appearance', function () {
+      return [sSect.apply(null, [''].concat([['light', 'Light'], ['dark', 'Dark']].map(function (o) {
+        var on = effTheme() === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ theme: o[0] }); chooseTheme(o[0]); sRedraw(); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
+      })))];
+    }, { sig: effTheme });
+  }
+  function openKeys() {
+    var m = match(), locked = !!(m && !m.ended_at && m.periods && L.currentPeriodKey(m.periods));
+    sPage('keys', 'Hotkeys', function () {
+      var names = ['2', '3', '4', '5'].map(function (n) {
+        var cur = String(settings().hk[n] || '').trim(), inp = h('input', { value: cur || EVENT_DEFAULTS[n], maxlength: '16', 'aria-label': 'Hotkey ' + n, autocomplete: 'off', spellcheck: 'false', disabled: locked });
+        inp.addEventListener('change', function () {
+          var v = inp.value.trim(), m2 = Object.assign({}, settings().hk);
+          if (!v || v.toLowerCase() === EVENT_DEFAULTS[n]) { delete m2[n]; inp.value = EVENT_DEFAULTS[n]; } else m2[n] = v;
+          setSettings({ hk: m2 }); renderHotbar();
+        });
+        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); e.stopPropagation(); });
+        return h('div', { class: 'hkrow' }, h('kbd', { text: n }), inp);
+      });
+      return [sSect.apply(null, [''].concat([[true, 'On'], [false, 'Off']].map(function (o) {
+        var on = !!settings().useHk === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ useHk: o[0] }); renderAll(); sRedraw(); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
+      }))), h('section', { class: 'ssec' + (settings().useHk ? '' : ' faded') }, h('div', { class: 'label', text: locked ? 'Names locked during a match' : 'Names' }), h.apply(null, ['div', { class: 'hkgrid' }].concat(names)))];
+    }, { sig: function () { return String(!!settings().useHk); } });
+  }
+  function openFeedback() {
+    var fb = h('textarea', { maxlength: '500', placeholder: 'Bugs, improvements\u2026', 'aria-label': 'Feedback' });
+    var send = h('button', { class: 'btn primary', text: 'Send', disabled: true }), cnt = h('span', { class: 'fbcount', text: '0 / 500' });
+    fb.addEventListener('input', function () { send.disabled = !fb.value.trim(); cnt.textContent = fb.value.length + ' / 500'; });
+    fb.addEventListener('keydown', function (e) { if (e.key !== 'Escape') e.stopPropagation(); });
+    send.addEventListener('click', async function () {
+      var text = fb.value.trim().slice(0, 500); if (!text) return;
+      send.disabled = true; fb.disabled = true; send.textContent = 'Sending\u2026';
+      var ok = false, why = 'Could not send. Check your connection and try again.';
+      try {
+        var r = await sb.functions.invoke('send-feedback', { body: { message: text } });
+        if (r.error) { try { var j = await r.error.context.json(); if (j && j.error === 'too_many') why = 'That is enough for now. Try again in an hour.'; } catch (e) { /* keep the default */ } }
+        else ok = true;
+      } catch (e) { /* keep the default */ }
+      fb.disabled = false; send.textContent = 'Send';
+      if (ok) { fb.value = ''; cnt.textContent = '0 / 500'; toast('Feedback sent, thank you'); } else { send.disabled = false; toast(why); }
+    });
+    sPage('feedback', 'Feedback', function () { return [h('div', { class: 'sfb' }, fb, cnt), h('div', { class: 'sfoot' }, send)]; }); ready(fb);
+  }
+  /* admin only: the API balance, and per-user lineup sessions and cost. The server decides who is an admin, so nothing leaks to other accounts. */
+  function openAdmin() {
+    sPage('admin', 'Admin', function () {
+      var a = readUsageCache(); if (!a || !a.admin) return [];
+      var full = a.topup_usd || a.balance_usd, pct = full > 0 ? Math.max(0, Math.min(100, Math.round(a.remaining_usd / full * 100))) : 0;
+      var bal = h('input', { type: 'number', step: '0.01', min: '0', placeholder: 'Balance in $', 'aria-label': 'Balance in dollars' });
+      bal.addEventListener('keydown', function (e) { if (e.key !== 'Escape') e.stopPropagation(); });
+      var setBtn = h('button', { class: 'btn', text: 'Set balance', onclick: async function () {
+        var v = parseFloat(bal.value); if (!isFinite(v) || v < 0) return; setBtn.disabled = true;
+        try { var r = await sb.functions.invoke('admin-stats', { body: { action: 'set_balance', balance_usd: v } }); if (!r.error && r.data && r.data.ok) { try { localStorage.setItem(usageKey(), JSON.stringify(r.data)); } catch (e) {} bal.value = ''; sRedraw(); toast('Balance saved'); } } catch (e) { /* offline */ }
+        setBtn.disabled = false;
+      } });
+      return [h('div', { class: 'sbig' }, h('div', null, h('b', { text: a.imports_left == null ? '\u2013' : String(a.imports_left) }), h('span', { text: 'sessions left \u00b7 ' + usd(a.avg_cost_usd) + ' each' })), h('div', { class: 'ubar' }, h('i', { style: 'width:' + pct + '%' }))),
+        sSect('Balance', sRow('card', 'Left', usd(a.remaining_usd) + ' of ' + usd(full).replace(/\.00$/, ''))),
+        h('div', { class: 'srowin' }, bal, setBtn),
+        sSect('Users', sRow('groups', 'User details', '', function () { openUsers(readUsageCache() || a); }))];
+    }, { sig: function () { return JSON.stringify(readUsageCache()); } });
+  }
   /* The same click-or-drag box as the New match pop-up. Dropping screenshots here re-reads the lineups for this match. */
   function bbcLink() {
     return h('div', { class: 'dzlink' }, 'Lineups: ', h('a', { href: 'https://www.bbc.co.uk/sport/football/scores-fixtures', target: '_blank', rel: 'noopener noreferrer', text: 'BBC Sport today\u2019s fixtures' }));
   }
   /* admin only: per-user lineup sessions and cost, opened from Settings */
   function openUsers(a) {
-    function usd(n) { return '$' + Number(n).toFixed(2); }
     var t = h('div', { class: 'utab' }, h('div', { class: 'ur uh' }, h('span', { text: 'User' }), h('span', { text: '7 days' }), h('span', { text: 'Total' }), h('span', { text: 'Cost' })));
     (a.users || []).forEach(function (u) { t.appendChild(h('div', { class: 'ur' }, h('span', { class: 'ue', text: u.email, title: u.email }), h('span', { text: String(u.week) }), h('span', { text: String(u.reads) }), h('span', { text: usd(u.cost) }))); });
     if (!(a.users || []).length) t.appendChild(h('div', { class: 'ur' }, h('span', { text: 'No lineup sessions yet' })));
     openPage('User details', h('div', { class: 'mb usersb' }, t), null, null, 'usersm');
   }
-  function renderSettings() {
-    var d = $('settings'); d.textContent = '';
-    var ver = 'Version ' + (APP_VERSION / 10).toFixed(1) + ' \u00b7 \u00a9 2026 Julian Classen';
-    d.appendChild(h('div', { class: 'mh' }, h('h2', { text: 'Settings' }), h('button', { class: 'sx', 'aria-label': 'Close settings', title: 'Close', text: '\u00d7', onclick: closeSettings })));
-    var body = h('div', { class: 'setb' }), colL = h('div', { class: 'scol' }), colR = h('div', { class: 'scol' }); body.appendChild(colL); body.appendChild(colR); d.appendChild(body);
-    function seg(label, opts, cur, pick) {
-      var g = h('div', { class: 'thm', role: 'group', 'aria-label': label });
-      function draw(v) { g.textContent = ''; opts.forEach(function (o) { g.appendChild(h('button', { type: 'button', text: o[1], 'aria-pressed': String(v === o[0]), onclick: function () { pick(o[0]); draw(o[0]); } })); }); }
-      draw(cur); return g;
-    }
-    function head(label, note) { return h('div', { class: 'shead' }, h('div', { class: 'label', text: label }), note ? h('span', { class: 'snote', text: note }) : null); }
-
-    /* Hotkeys: on/off, then the four names */
-    var curM = match(), hkLocked = !!(curM && !curM.ended_at && curM.periods && L.currentPeriodKey(curM.periods));
-    var hkGrid = h('div', { class: 'hkgrid' + (settings().useHk ? '' : ' off') });
-    var hk = h('div', { class: 'sgrp' }, head('Hotkeys', hkLocked ? 'Names locked during a match' : ''),
-      seg('Hotkeys', [['on', 'On'], ['off', 'Off']], settings().useHk ? 'on' : 'off', function (v) { setSettings({ useHk: v === 'on' }); hkGrid.classList.toggle('off', v !== 'on'); renderAll(); }), hkGrid);
-    ['2', '3', '4', '5'].forEach(function (n) {
-      var cur = String(settings().hk[n] || '').trim();
-      var inp = h('input', { value: cur || EVENT_DEFAULTS[n], maxlength: '16', 'aria-label': 'Hotkey ' + n, autocomplete: 'off', spellcheck: 'false', disabled: hkLocked });
-      inp.addEventListener('change', function () {
-        var v = inp.value.trim(), m2 = Object.assign({}, settings().hk);
-        if (!v || v.toLowerCase() === EVENT_DEFAULTS[n]) { delete m2[n]; inp.value = EVENT_DEFAULTS[n]; } else m2[n] = v;
-        setSettings({ hk: m2 }); renderHotbar();
-      });
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); e.stopPropagation(); });
-      hkGrid.appendChild(h('div', { class: 'hkrow' }, h('kbd', { text: n }), inp));
-    });
-    colL.appendChild(hk);
-
-    /* Appearance and Usage side by side */
-    var thm = h('div', { class: 'sgrp' }, head('Appearance'), seg('Appearance', [['dark', 'Dark'], ['light', 'Light']], effTheme(), function (t) { setSettings({ theme: t }); chooseTheme(t); }));
-    var useSec = h('div', { class: 'sgrp suse' });
-    colR.appendChild(useSec); colR.appendChild(thm);
-    /* Usage: admins see the API balance and per-user counts; everyone else sees their own monthly allowance.
-       The server decides who is an admin, so nothing leaks to other accounts. */
-    var lower = h('div', { class: 'sgrp sfill' }); colR.appendChild(lower);
-    function usd(n) { return '$' + Number(n).toFixed(2); }
-    function drawUsage(a) {
-      useSec.textContent = '';
-      if (!a.admin && a.credits) {
-        var n = a.credits.left, pl = planOf(a.credits.plan);
-        useSec.appendChild(head(pl.name + ' plan', a.credits.unlimited ? '' : 'Resets ' + resetIn(a.credits.resets)));
-        useSec.appendChild(h('div', { class: 'crow' }, a.credits.unlimited ? h('div', { class: 'uunl', text: 'Unlimited sessions' }) : h('div', { class: 'ubig' }, h('b', { text: String(n) }), h('span', { text: n === 1 ? 'session left' : 'sessions left' })),
-          pl.id === 'team' && !a.credits.own ? null : h('button', { class: 'btn buybtn' + (a.credits.own ? '' : ' primary'), text: a.credits.own ? 'Manage plan' : 'Upgrade', onclick: function () { if (a.credits.own) openManage(); else openPlans(); } })));
-        drawFeedback(); return;
-      }
-      if (!a.admin) {
-        var left = Math.max(0, a.limit - a.used), pc = a.limit ? Math.min(100, Math.round(a.used / a.limit * 100)) : 100;
-        useSec.appendChild(head('Usage', 'Resets ' + resetIn(a.resets)));
-        useSec.appendChild(h('div', { class: 'unum' }, h('div', { class: 'ubig' }, h('b', { text: String(left) }), h('span', { text: left === 1 ? 'session left this month' : 'sessions left this month' })),
-          h('div', { class: 'ubar' + (left === 0 ? ' full' : '') }, h('i', { style: 'width:' + pc + '%' }))));
-        drawFeedback(); return;
-      }
-      colR.insertBefore(thm, useSec);  /* admins: Appearance first */
-      var full = a.topup_usd || a.balance_usd, pct = full > 0 ? Math.max(0, Math.min(100, Math.round(a.remaining_usd / full * 100))) : 0;
-      useSec.appendChild(head('Usage', usd(a.remaining_usd) + ' of ' + usd(full).replace(/\.00$/, '') + ' left'));
-      useSec.appendChild(h('div', { class: 'unum' }, h('div', { class: 'ubig' }, h('b', { text: a.imports_left == null ? '\u2013' : String(a.imports_left) }), h('span', { text: 'sessions left \u00b7 ' + usd(a.avg_cost_usd) + ' each' })),
-        h('div', { class: 'ubar' }, h('i', { style: 'width:' + pct + '%' }))));
-      /* admins get the per-user table and balance in place of Feedback */
-      lower.textContent = '';
-      lower.appendChild(head('Users'));
-      lower.appendChild(h('button', { class: 'btn', text: 'View user details', onclick: function () { openUsers(a); } }));
-      var bal = h('input', { type: 'number', step: '0.01', min: '0', placeholder: 'Balance in $', 'aria-label': 'Balance in dollars' });
-      bal.addEventListener('keydown', function (e) { e.stopPropagation(); });
-      var setBtn = h('button', { class: 'btn', text: 'Set balance', onclick: async function () {
-        var v = parseFloat(bal.value); if (!isFinite(v) || v < 0) return;
-        setBtn.disabled = true;
-        try { var r = await sb.functions.invoke('admin-stats', { body: { action: 'set_balance', balance_usd: v } }); if (!r.error && r.data && r.data.ok) { drawUsage(r.data); return; } } catch (e) { /* fall through */ }
-        setBtn.disabled = false;
-      } });
-      lower.appendChild(h('div', { class: 'srowin' }, bal, setBtn));
-    }
-    var fbDrawn = false;
-    function drawFeedback() {
-      if (fbDrawn) return; fbDrawn = true; lower.textContent = '';
-      var fb = h('textarea', { maxlength: '500', placeholder: 'Bugs, improvements\u2026', 'aria-label': 'Feedback' });
-      var send = h('button', { class: 'btn', text: 'Send', disabled: true }), cnt = h('span', { class: 'fbcount', text: '0 / 500' });
-      fb.addEventListener('input', function () { send.disabled = !fb.value.trim(); cnt.textContent = fb.value.length + ' / 500'; });
-      fb.addEventListener('keydown', function (e) { e.stopPropagation(); });
-      send.addEventListener('click', async function () {
-        var text = fb.value.trim().slice(0, 500); if (!text) return;
-        send.disabled = true; fb.disabled = true; send.textContent = 'Sending\u2026';
-        var ok = false, why = 'Could not send. Check your connection and try again.';
-        try {
-          var r = await sb.functions.invoke('send-feedback', { body: { message: text } });
-          if (r.error) { try { var j = await r.error.context.json(); if (j && j.error === 'too_many') why = 'That is enough for now. Try again in an hour.'; } catch (e) { /* keep the default */ } }
-          else ok = true;
-        } catch (e) { /* keep the default */ }
-        fb.disabled = false; send.textContent = 'Send';
-        if (ok) { fb.value = ''; cnt.textContent = '0 / 500'; toast('Feedback sent, thank you'); } else { send.disabled = false; toast(why); }
-      });
-      lower.appendChild(head('Feedback', ''));
-      lower.appendChild(h('div', { class: 'fbbox' }, fb, h('div', { class: 'fbside' }, cnt, send)));
-    }
-    /* last known figures straight away, then refresh in the background */
-    var seen = readUsageCache();
-    if (seen) drawUsage(seen); else drawFeedback();
-    fetchUsage().then(function (a) { if (a && JSON.stringify(a) !== JSON.stringify(seen)) { var ae = document.activeElement; if (!(ae && body.contains(ae) && ae.tagName === 'INPUT')) { if (a.admin) fbDrawn = false; drawUsage(a); } } });
-
-    d.appendChild(h('div', { class: 'mf' }, h('span', { class: 'ver' }, h('span', { text: ver + ' \u00b7 ' }), h('a', { href: 'terms.html', target: '_blank', rel: 'noopener', text: 'Terms' }), h('span', { text: ' \u00b7 ' }), h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', text: 'Privacy' }), h('span', { text: ' \u00b7 ' }), h('a', { href: 'mailto:support@timecodelog.com', text: 'Support' })), h('button', { class: 'btn', text: 'Account', onclick: openAccount }), h('button', { class: 'btn', text: 'Sign out', onclick: function (e) { leave(e.currentTarget); } })));
-  }
-
   /* ================= lineup import ================= */
   var MAX_SHOTS = 4;
   function shrink(shot) {
@@ -3432,9 +3492,9 @@
       eye.addEventListener('blur', function () { set(false); });
       eye.addEventListener('click', function (e) { e.preventDefault(); });
     })();
-    $('settingsBtn').addEventListener('click', openSettings); window.addEventListener('resize', pageSize);
+    $('settingsBtn').addEventListener('click', openSettings);
     $('endBtn').addEventListener('click', confirmEnd);
-    $('settingsScrim').addEventListener('mousedown', function (e) { if (e.target === $('settingsScrim')) closeSettings(); });
+    $('settingsScrim').addEventListener('mousedown', function (e) { if (!$('settings').contains(e.target)) closeSettings(); });
     /* New match only closes with its own buttons, so a stray click or Esc never loses what was typed */
     function sticky() { return $('modal').classList.contains('nmmodal'); }
     /* a tap or focus anywhere else closes an open team colour slider */
@@ -3449,7 +3509,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if (!$('modalScrim').hidden) { if (!sticky()) closeModal(); return; }
-        if (!$('settingsScrim').hidden) { closeSettings(); return; }
+        if (setOpen()) { if (sStack.length > 1) sPop(); else closeSettings(); return; }
         var et = e.target, inText = et && (et.tagName === 'INPUT' || et.tagName === 'TEXTAREA' || et.tagName === 'SELECT');
         if (S.uid && !escHadOverlay && match() && !match().ended_at && escEmpty && (!inText || et === whoInp || et === whatInp || et === evsInp)) { e.preventDefault(); openNotes(); return; }
       }
