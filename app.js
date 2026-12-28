@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 305;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 306;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -848,11 +848,11 @@
   /* ================= plans ================= */
   /* The server sends `credits` ({plan, left, limit, unlimited, resets, scans, scans_left, share, own, price, ends, cancelling, next_plan, refund_until}) only to accounts that plans are
      switched on for, so everything here stays hidden for everyone else. The server checks every limit again. */
-  var PLANS = [
+  var PLANS = [  /* every plan lists all it offers, in the same order */
     { id: 'free', name: 'Free', price: 0, n: '3', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you'], not: 'Paper log scans' },
-    { id: 'basic', name: 'Basic', price: 19, n: '10', has: ['Everything in Free'], not: 'Paper log scans' },
-    { id: 'pro', name: 'Pro', price: 39, n: '25', has: ['Everything in Basic', 'Share logs and create groups', '10 paper log scans a month'] },
-    { id: 'team', name: 'Team', price: 249, from: true, n: 'Unlimited', has: ['Everything in Pro', 'Unlimited paper log scans', '5 people, \u00a345 for each extra', 'Pay by invoice'] }];
+    { id: 'basic', name: 'Basic', price: 19, n: '10', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you'], not: 'Paper log scans' },
+    { id: 'pro', name: 'Pro', price: 39, n: '25', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you', 'Share logs and create groups', '10 paper log scans a month'] },
+    { id: 'team', name: 'Team', price: 249, from: true, n: 'Unlimited', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you', 'Share logs and create groups', 'Unlimited paper log scans', '5 people, \u00a345 for each extra', 'Pay by invoice'] }];
   function credits() { return (readUsageCache() || {}).credits || null; }
   function sessLeft(a) { a = a || readUsageCache(); return !a || a.limit == null || a.used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.limit - a.used) + (a.bonus || 0); }
   /* The same for scanned paper logs: every page of one log together is one scan. */
