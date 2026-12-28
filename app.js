@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 292;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 293;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1396,7 +1396,7 @@
       return Object.assign(ev, what, { period: per || (mi.value == null ? null : Number(wm ? wm[1] : mi.value) > (isRugby(m) ? 40 : 45) ? 'h2' : 'h1'), min_label: mi.label, min_val: mi.value, who: w.who, kind: w.kind, team: w.team, number: w.number, what: r.d });
     });
     if (Object.keys(check).length) ps.scan = { check: check };
-    return { events: evs, periods: ps, score: scoreOf(evs, m) };
+    return { events: evs, periods: ps, score: logScore(evs, m) };
   }
   async function reopenCheck(m) {
     var ev, kept = await scanDb(function (s) { return s.get(m.id); });
@@ -2399,7 +2399,7 @@
     if (!match()) return;
     var rows = visible();
     box.appendChild(h('div', { class: 'lh' }, h('span', { text: 'Timecode' }), h('span', { text: 'Minute' }), h('span', { text: 'Name' }), h('span', { text: 'Description' }), h('span', { class: 'r', text: 'Clip' }), h('span')));
-    if (!S.events.length) { box.appendChild(h('div', { class: 'blank' }, h('div', null, h('div', { text: 'Nothing logged yet' }), h('div', { class: 'blank2', text: settings().useHk && !TOUCH ? 'Press 1 to log kick off' : (TOUCH ? 'Tap' : 'Click') + ' Kick off when the match starts' })))); return; }
+    if (!S.events.length) { box.appendChild(h('div', { class: 'blank' }, h('div', null, h('div', { class: 'blank1', text: 'Nothing logged yet' }), h('div', { class: 'blank2', text: settings().useHk && !TOUCH ? 'Press 1 to log kick off' : (TOUCH ? 'Tap' : 'Click') + ' Kick off when the match starts' })))); return; }
     if (!rows.length) { box.appendChild(h('div', { class: 'blank', text: 'No rows match' })); return; }
     rows.forEach(function (r) {
       if (r.kind === 'marker') { box.appendChild(markerRow(r)); return; }
@@ -2432,6 +2432,11 @@
   /* logged rows, notes and the preview show hours:minutes:seconds; only the big clocks show frames */
   function tcShort(tc) { var t = L.fmtTC(tc); return /^\d\d:\d\d:\d\d:\d\d$/.test(t) ? t.slice(0, 8) : t; }
   function goalKeys(sport) { var k = eventKeys(sport); return { goal: k[0][1], own: k[1][1], t: k[0][1], c: k[1][1], p: k[2][1] }; }
+  /* The score of a finished log: counted from its entries, plus what was corrected by hand (o: [home, away] to add). */
+  function logScore(events, x) {
+    var s = scoreOf(events, x), o = x.score && x.score.o; if (!o) return s;
+    s.h = Math.max(0, s.h + o[0]); s.a = Math.max(0, s.a + o[1]); s.o = o; return s;
+  }
   function scoreOf(events, m) { var sp = sportOf(m); return L.scoreOf(events, goalKeys(sp), sp); }
   function inlineEdit(value, label, onSave) {
     var inp = h('input', { class: 'ined', value: value || '', 'aria-label': label, autocomplete: 'off', spellcheck: 'false', title: 'Click to edit' });
@@ -3319,15 +3324,54 @@
     var xb = m.querySelector('.mh button'); xb.textContent = '\u00d7'; xb.className = 'btn quiet xbtn'; xb.setAttribute('aria-label', 'Close');
     xb.addEventListener('click', function () { summaryOpen = false; });
     var last = null, ready = false, editing = false, tools = h('span', { class: 'sumtools' });
-    if (!x.shared && x.ended_at && !PHONE) { var ed = h('button', { class: 'iconbtn shrb', 'aria-label': 'Edit', title: 'Edit', 'aria-pressed': 'false', onclick: function () { if (!ready) { toast('Still loading, try again'); return; } editing = !editing; ed.setAttribute('aria-pressed', String(editing)); ed.title = editing ? 'Done editing' : 'Edit'; repaint(); } }, noteIcon()); tools.appendChild(ed); }
+    if (!x.shared && x.ended_at && !PHONE) { var ed = h('button', { class: 'iconbtn shrb', 'aria-label': 'Edit', title: 'Edit', 'aria-pressed': 'false', onclick: function () { if (!ready) { toast('Still loading, try again'); return; } editing = !editing; ed.setAttribute('aria-pressed', String(editing)); ed.title = editing ? 'Done editing' : 'Edit'; drawHead(); repaint(); } }, noteIcon()); tools.appendChild(ed); }
     if (!x.shared && x.ended_at) { var sb1 = h('button', { class: 'iconbtn shrb', 'aria-label': 'Share', title: 'Share', onclick: function () { openShare(x); } }, groupIcon()); tools.appendChild(sb1); }
-    var exp = exportBtn(function () { return last && { x: x, events: last, score: L.scoreText(x.shared ? x.score : scoreOf(last, x)) }; }); tools.appendChild(exp);
+    var exp = exportBtn(function () { return last && { x: x, events: last, score: L.scoreText(x.shared ? x.score : logScore(last, x)) }; }); tools.appendChild(exp);
     xb.before(tools);
-    function repaint() { shown = ''; paint(last); }
+    function repaint() { shown = ''; paint(last); if (syncHead) syncHead(); }
+    /* While editing, the line at the top turns into boxes: teams, score, competition and date. Each one saves by itself. */
+    var head = null, syncHead = null;
+    function put(fn) {
+      var m0 = S.matches.filter(function (y) { return y.id === x.id; })[0]; fn(x); if (m0 && m0 !== x) fn(m0);
+      saveMatch(m0 || x); if (!match()) renderHome(); if (exp.warm) exp.warm();
+    }
+    function drawHead() {
+      if (head) { head.remove(); head = syncHead = null; } m.classList.toggle('edhead', editing); if (!editing) return;
+      function team(k, ti) {
+        var i = inlineEdit(x[k], ti ? 'Away team name' : 'Home team name', function (v) {
+          if (!v) { i.value = x[k]; return; }
+          var old = x[k]; put(function (y) { y[k] = v; });
+          last.forEach(function (r) { if (r.kind === 'team' && r.team === ti && r.who === old) { r.who = v; putRow(r); } }); evMem[x.id] = last; repaint();
+        }); i.maxLength = 30; i.classList.add('hteam'); return i;
+      }
+      function goals(k, ti) {
+        var i = inlineEdit(String(logScore(last, x)[k]), ti ? 'Away score' : 'Home score', function (v) {
+          if (/^\d{1,3}$/.test(v)) {
+            var now = logScore(last, x), base = scoreOf(last, x); now[k] = Number(v); var o = [now.h - base.h, now.a - base.a]; delete now.o; if (o[0] || o[1]) now.o = o;
+            put(function (y) { y.score = now; });
+          }
+          repaint();
+        }); i.inputMode = 'numeric'; i.maxLength = 3; i.classList.add('hgoal'); return i;
+      }
+      var hg = goals('h', 0), ag = goals('a', 1), c = { competition: x.competition, sport: sportOf(x), has_et: x.has_et, has_pens: x.has_pens };
+      var comp = compFields(c, function () { if (c.competition && c.competition !== x.competition) put(function (y) { y.competition = c.competition; }); repaint(); }, null).querySelector('.cfield'), ci = comp.querySelector('input');
+      ci.id = 'hdComp'; ci.addEventListener('blur', function () { if (!ci.value.trim()) ci.value = x.competition || ''; });
+      var d0 = new Date(x.created_at), two = function (n) { return ('0' + n).slice(-2); }, iso = function (d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); };
+      var day = h('input', { type: 'date', class: 'hday', 'aria-label': 'Date', value: iso(d0) });
+      day.addEventListener('blur', function () {
+        var p = /^(\d{4})-(\d\d)-(\d\d)$/.exec(day.value), d = new Date(x.created_at);
+        if (!p || Number(p[1]) < 2000) { day.value = iso(d); return; } if (day.value === iso(d)) return;
+        d.setFullYear(Number(p[1]), Number(p[2]) - 1, Number(p[3])); put(function (y) { y.created_at = d.toISOString(); }); repaint();
+      });
+      head = h('div', { class: 'sumhe' }, team('home', 0), hg, h('span', { class: 'hdash', text: '\u2013' }), ag, team('away', 1), comp, day);
+      head.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); e.target.blur(); } else if (e.key === 'Enter' && e.target === day) day.blur(); });
+      m.querySelector('.mh h2').before(head);
+      syncHead = function () { var n = logScore(last, x); [[hg, n.h], [ag, n.a]].forEach(function (g) { if (document.activeElement !== g[0]) g[0].value = String(g[1]); }); };
+    }
     /* Every change saves by itself, like in the live log. The score follows when an edit adds or removes a goal. */
     function change(fn) {
-      var was = JSON.stringify(scoreOf(last, x)); fn(); evMem[x.id] = last;
-      var now = scoreOf(last, x), m0 = S.matches.filter(function (y) { return y.id === x.id; })[0] || x;
+      var was = JSON.stringify(logScore(last, x)); fn(); evMem[x.id] = last;
+      var now = logScore(last, x), m0 = S.matches.filter(function (y) { return y.id === x.id; })[0] || x;
       x.score = m0.score = now; saveMatch(m0);  /* also tells your other devices that this log changed */
       if (JSON.stringify(now) !== was && !match()) renderHome();
       /* a moment later, so the box clicked or tabbed to next keeps the cursor */
@@ -3359,7 +3403,7 @@
       var keep = body.scrollTop; painted = true; shown = key;
       body.textContent = '';
       requestAnimationFrame(function () { body.scrollTop = keep; });
-      last = events; if (exp.warm) exp.warm(); var sc = x.shared ? (x.score || { h: 0, a: 0 }) : scoreOf(events, x), rows = events.filter(function (r) { return r.kind !== 'marker'; });
+      last = events; if (exp.warm) exp.warm(); var sc = x.shared ? (x.score || { h: 0, a: 0 }) : logScore(events, x), rows = events.filter(function (r) { return r.kind !== 'marker'; });
       var pos = rows.filter(function (r) { return toneOfRow(r) === 'pos'; }).length, neg = rows.filter(function (r) { return toneOfRow(r) === 'neg'; }).length;
       m.querySelector('.mh h2').textContent = x.home + ' ' + L.scoreText(sc) + ' ' + x.away;
       var hh = m.querySelector('.mh h2'), meta = m.querySelector('.mh .summeta');
