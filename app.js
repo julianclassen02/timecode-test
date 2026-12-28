@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 301;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 302;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -859,7 +859,7 @@
   function scansLeft(a) { a = a || readUsageCache(); return !a || a.scans_limit == null || a.scans_used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.scans_limit - a.scans_used); }
   function noSessions() {
     if (credits()) { openPlans('No sessions left this month'); return; }
-    var a = readUsageCache() || {}; openModal('No sessions left this month', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'You have used your ' + (a.limit || '') + ' sessions. They reset ' + resetIn(a.resets) + '. Refer a friend and you both get ' + REF_BONUS + ' more.' })), [h('button', { class: 'btn', text: 'Close', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Refer a friend', onclick: function () { closeModal(); openSettings(); openRefer(); } })]);
+    var a = readUsageCache() || {}; openModal('No sessions left this month', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'You have used your ' + (a.limit || '') + ' sessions. They reset ' + resetIn(a.resets) + '. Refer a colleague and you both get ' + REF_BONUS + ' more.' })), [h('button', { class: 'btn', text: 'Close', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Refer a colleague', onclick: function () { closeModal(); openSettings(); openRefer(); } })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   function planOf(id) { return PLANS.filter(function (p) { return p.id === id; })[0] || PLANS[0]; }
@@ -963,13 +963,13 @@
         sSect('', sRow('card', 'Plans', 'Coming soon', function () { openPlans(); }))];
     }, { sig: function () { var a = readUsageCache() || {}; return [a.limit, a.used, a.bonus, a.scans_limit, a.scans_used, a.resets].join('/'); } });
   }
-  /* ================= refer a friend ================= */
+  /* ================= refer a colleague ================= */
   /* The server keeps the rules: new accounts only, one bonus per person, up to 5 friends, and only once the friend has really logged a match. */
   var REF_BONUS = 3, REF_CAP = 5, refInfo = null;
   function refUrl() { return location.origin + location.pathname.replace(/index\.html$/, '') + '#ref=' + refInfo.code; }
   function openRefer() {
     var bad = false, uid = S.uid; if (refInfo && refInfo.uid !== uid) refInfo = null;
-    sPage('refer', 'Refer a friend', function () {
+    sPage('refer', 'Refer a colleague', function () {
       var i = refInfo, share = TOUCH && navigator.share, n = (i || {}).bonus || REF_BONUS, cap = (i || {}).cap || REF_CAP;
       return [h('div', { class: 'refb' }, h('b', { text: 'Earn free sessions for each referral' }), h('p', { text: 'Send your link to a colleague. Once they have signed up and logged their first match, you both get ' + n + ' extra sessions for free.' })),
         h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', disabled: !i, text: i ? (share ? 'Share link' : 'Copy link') : bad ? 'No connection' : 'Loading\u2026', onclick: async function () {
@@ -3189,7 +3189,7 @@
     { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>Start logging</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting ' + (rg ? 'XVs and replacements' : 'XIs and subs') + ' are imported in a few seconds. Choose <b>football</b> or <b>rugby union</b> in Settings.',
       pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>' + (rg ? 'Leicester' : 'Brentford') + '</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>' + (rg ? 'Saracens' : 'Newcastle') + '</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
-    { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. A session is counted once the match is <b>kicked off</b>, a scan for each <b>paper log</b> you scan. See what you have left, or <b>refer a friend</b> for 3 extra sessions each, in <b>Settings</b>.',
+    { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. A session is counted once the match is <b>kicked off</b>, a scan for each <b>paper log</b> you scan. See what you have left, or <b>refer a colleague</b> for 3 extra sessions each, in <b>Settings</b>.',
       pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div class="on"><span>Paper log scanned</span><b>1 scan</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry. If the timecode differs from EVS, click it to sync.',
       pic: '<div class="tuc"><div class="tucomp' + (rg ? ' nm' : '') + '"><span class="tutc">20:14:07</span>' + (rg ? '' : '<span class="tumin">23\'</span>') + '<span class="tuin">' + (rg ? 'Harris' : 'Schade') + '</span><span class="tuin">' + (rg ? 'Line break' : 'Chance') + '</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
@@ -3575,7 +3575,7 @@
     return [
       sSect('Account', sRow('user', 'Account', (S.profile && S.profile.display_name) || '', openAccount),
         !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
-        sRow('gift', 'Refer a friend', '', openRefer),
+        sRow('gift', 'Refer a colleague', '', openRefer),
         sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : sportGroups().length ? String(sportGroups().length) : '', openGroups)),
       sSect('App', !rugbyOn() ? null : sRow(settings().sport, 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', function () { openSport(); }), sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
         PHONE ? null : sRow('ball', 'Match defaults', own('def', settings().sport).comp || '', openDefaults)),
