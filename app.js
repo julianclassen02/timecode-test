@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 303;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 304;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -955,7 +955,7 @@
         more && !(pl.id === 'team') ? h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', text: 'Upgrade', onclick: function () { openPlans(null, c.own ? more.id : null); } })) : null];
     }, { sig: function () { return JSON.stringify(credits()); } });
   }
-  function extraRow(a) { return !a || !a.bonus ? null : sSect('', sRow('gift', 'Extra sessions', String(a.bonus))); }
+  function extraRow(a) { return !a || !a.bonus ? null : sSect('', sRow('gift', 'Free sessions', String(a.bonus))); }
   function openUsage() {
     sPage('plan', 'Usage', function () {
       var a = readUsageCache(); if (sessLeft(a) == null) return []; var left = sessLeft(a) - (a.bonus || 0);
@@ -971,13 +971,13 @@
     var bad = false, uid = S.uid; if (refInfo && refInfo.uid !== uid) refInfo = null;
     sPage('refer', 'Refer a colleague', function () {
       var i = refInfo, share = TOUCH && navigator.share, n = (i || {}).bonus || REF_BONUS, cap = (i || {}).cap || REF_CAP;
-      return [h('div', { class: 'refb' }, h('b', { text: 'Earn free sessions for each referral' }), h('p', { text: 'Send your link to a colleague. Once they have signed up and logged their first match, you both get ' + n + ' extra sessions for free.' })),
+      return [h('div', { class: 'refb' }, h('b', { text: 'Earn free sessions for each referral' }), h('p', { text: 'Send your link to a colleague. Once they have signed up and logged their first match, you both get ' + n + ' free sessions.' })),
         h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', disabled: !i, text: i ? (share ? 'Share link' : 'Copy link') : bad ? 'No connection' : 'Loading\u2026', onclick: async function () {
           if (share) { try { await navigator.share({ title: 'Timecode', text: 'Log matches by timecode with Timecode', url: refUrl() }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
           try { await navigator.clipboard.writeText(refUrl()); toast('Link copied'); } catch (e) { toast('Could not copy the link'); }
         } })),
         !i ? null : sSect('Your referrals', sRow('groups', 'Remaining referrals', String(Math.max(0, cap - i.done))), sRow('gift', 'Free sessions left', String(i.left)), i.mine === 'waiting' ? sRow('info', 'Log your first match', '+' + n) : null),
-        h('p', { class: 'refp', text: 'New accounts only, up to ' + cap + ' referrals. A match counts with 10 entries and at least 20 minutes of logging. Extra sessions never expire.' })];
+        h('p', { class: 'refp', text: 'New accounts only, up to ' + cap + ' referrals. A match counts with 10 entries and at least 20 minutes of logging. Free sessions never expire.' })];
     }, { sig: function () { return JSON.stringify(refInfo) + bad; } });
     groupCall('my_referral').then(function (r) { if (S.uid !== uid) return; if (r.ok && r.data && r.data.code) refInfo = Object.assign({ uid: uid }, r.data); else bad = !refInfo; sRedraw(); });
   }
@@ -3189,7 +3189,7 @@
     { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>Start logging</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting ' + (rg ? 'XVs and replacements' : 'XIs and subs') + ' are imported in a few seconds. Choose <b>football</b> or <b>rugby union</b> in Settings.',
       pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>' + (rg ? 'Leicester' : 'Brentford') + '</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>' + (rg ? 'Saracens' : 'Newcastle') + '</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
-    { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. A session is counted once the match is <b>kicked off</b>, a scan for each <b>paper log</b> you scan. See what you have left, or <b>refer a colleague</b> for 3 extra sessions each, in <b>Settings</b>.',
+    { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. A session is counted once the match is <b>kicked off</b>, a scan for each <b>paper log</b> you scan. See what you have left, or <b>refer a colleague</b> for 3 free sessions each, in <b>Settings</b>.',
       pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div class="on"><span>Paper log scanned</span><b>1 scan</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry. If the timecode differs from EVS, click it to sync.',
       pic: '<div class="tuc"><div class="tucomp' + (rg ? ' nm' : '') + '"><span class="tutc">20:14:07</span>' + (rg ? '' : '<span class="tumin">23\'</span>') + '<span class="tuin">' + (rg ? 'Harris' : 'Schade') + '</span><span class="tuin">' + (rg ? 'Line break' : 'Chance') + '</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
