@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 291;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 292;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1177,9 +1177,8 @@
       h('div', { class: 'nmrow' }, h('div', { class: 'nmlab', text: 'Competition' }), comp),
       h('div', { class: 'nmrow' }, h('div', { class: 'nmlab' }, h('span', { text: 'Lineups' })), zone, fileIn));
     var share = shareRow(d, sp, df, true); if (share) body.insertBefore(share, body.lastChild);
-    var x = h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: closeModal });
-    openModal(sp === 'rugby' ? 'New rugby match' : 'New match', body, [links, h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Enter', onclick: go })]);
-    var mh = $('modal').querySelector('.mh'); var oldClose = mh.querySelector('button'); if (oldClose) oldClose.replaceWith(x);
+    openModal(sp === 'rugby' ? 'New rugby match' : 'New match', body, [links, h('button', { class: 'btn quiet', text: 'Cancel', onclick: function () { $('modal').leave(); } }), h('button', { class: 'btn primary', text: 'Enter', onclick: go })]);
+    guardModal('Discard this match?', body, function () { return d.shots.length > 0; });
     $('modal').style.width = 'min(600px,calc(100% - 32px))'; $('modal').style.overflow = 'visible'; $('modal').classList.add('nmmodal');
     /* the whole window takes dropped screenshots (set after openModal, which clears old handlers) */
     var win = $('modal');
@@ -1341,7 +1340,8 @@
     var body = h('div', { class: 'nmx scx' }, box('Pages', strip),
       box('Teams', h('div', { class: 'nmteams' }, teamBox(d, hm, 0, 'Home team colour'), h('span', { class: 'nmv', text: 'vs' }), teamBox(d, aw, 1, 'Away team colour'))),
       h('div', { class: 'scduo nmcomp' }, box('Competition', cf), box('Date', h('div', { class: 'cfield' }, day))), shareRow(d, d.sport, own('def', d.sport), false));
-    openModal('Scan paper logs', body, [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), go]);
+    openModal('Scan paper logs', body, [h('button', { class: 'btn quiet', text: 'Cancel', onclick: function () { $('modal').leave(); } }), go]);
+    guardModal('Discard this scan?', body, function () { return pages.length > 0; });
     $('modal').style.width = 'min(600px,calc(100% - 32px))'; $('modal').style.overflow = 'visible'; $('modal').classList.add('nmmodal');
     drawPages(); addPages(files);
     /* photos can be dropped anywhere on the window */
@@ -2085,7 +2085,7 @@
         h('button', { class: 'btn primary', type: 'submit', text: 'Sync', onpointerdown: function () { pressed = Date.now(); } })),
       h('div', { class: 'sylap' }, h('span', { text: TOUCH ? 'This iPad' : 'This laptop' }), h('b', { id: 'syLap' })),
       fix ? h('label', { class: 'gadm' }, fix, h('span', { text: 'Also correct the ' + (rows === 1 ? 'row' : rows + ' rows') + ' already logged' })) : null);
-    openModal('Sync timecode', body, [h('button', { class: 'btn', text: 'Cancel', onclick: closeModal })]);
+    openModal('Sync timecode', body);
     $('modal').classList.add('symodal'); $('modal').style.width = 'min(440px,calc(100% - 32px))'; tickSync(); ready(inp, true);
   }
   function tickSync() { var e = $('syLap'); if (e) e.textContent = L.fmtTC(L.todTC(Date.now(), 0)).slice(0, 8); }
@@ -2970,7 +2970,7 @@
     hs.appendChild(h('div', { class: 'hbar' },
       h('span', { class: 'hname' }, (S.profile && S.profile.display_name) || '', (readUsageCache() || {}).admin ? h('span', { class: 'hadm', text: ' \u00b7 admin' }) : null),
       h('button', { class: 'tcw', type: 'button', 'aria-label': 'Sync timecode', title: 'Sync timecode', onclick: openSync }, h('span', { class: 'hclock', id: 'homeTc' }), syncIcon()),
-      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), h('button', { class: 'iconbtn', 'aria-label': 'Help', title: 'Help', onclick: function () { openTutorial(false); } }, helpIcon()), h('button', { class: 'iconbtn', id: 'sportBtn', 'aria-label': 'Sport: ' + sportName(settings().sport), title: sportName(settings().sport), onclick: function () { openSettings(); openSport(true); } }, sIcon(settings().sport)), h('button', { class: 'iconbtn' + (invites.length ? ' dotted' : ''), id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
+      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), !TOUCH ? null : h('button', { class: 'iconbtn', id: 'sportBtn', 'aria-label': 'Sport: ' + sportName(settings().sport), title: sportName(settings().sport), onclick: function () { openSettings(); openSport(true); } }, sIcon(settings().sport)), h('button', { class: 'iconbtn' + (invites.length ? ' dotted' : ''), id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
     var wrap = h('div', { class: 'hwrap' });
     wrap.appendChild(h('button', { class: 'newcard', onclick: openNewMatch },
       (function () { var s = h('span', { class: 'ncplus', 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 2v16M2 10h16"/></svg>'; return s; })(),
@@ -3144,11 +3144,6 @@
   /* ================= tutorial ================= */
   /* Five short pages, each with a small drawing of that part of the app. Opens by itself the first
      time someone signs in, and again any time from the ? button. */
-  function helpIcon() {
-    var s = h('span', { 'aria-hidden': 'true' });
-    s.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.2 8.9a2.9 2.9 0 0 1 5.6 1.1c0 1.9-2.8 2.4-2.8 4.1"/><circle cx="12" cy="16.9" r=".45" fill="currentColor"/></svg>';
-    return s.firstChild;
-  }
   var RUGBY_PIC = '<div class="tuc tulu"><div class="tupitch"><i class="tuhalf"></i>' + [[1, 27, 9], [2, 50, 9], [3, 73, 9], [4, 38, 21], [5, 62, 21], [6, 17, 33], [8, 50, 34], [9, 37, 47], [10, 58, 56], [12, 36, 67], [13, 64, 71], [15, 50, 90]].map(function (x) { return '<span class="tup" style="left:' + x[1] + '%;top:' + x[2] + '%">' + x[0] + '</span>'; }).join('') + '<span class="tup" style="left:13%;top:78%">11</span><span class="tup tutgt" style="left:83%;top:28%">7<em class="tusub"></em></span><span class="tup" style="left:87%;top:81%">14</span></div>';
   /* rg: the rugby version */
   function tutPages(rg) { return [
@@ -3209,7 +3204,6 @@
         h('button', { class: 'btn primary', id: 'tutNext', text: last ? (tutStay ? 'Done' : 'Get started') : 'Next', onclick: function () { if (last) closeTutorial(); else { tutI++; renderTut(); $('tutNext').focus(); } } }))));
   }
   function bindTutorial() {
-    $('helpBtn').addEventListener('click', function () { openTutorial(false); });
     $('tutScrim').addEventListener('mousedown', function (e) { if (e.target === $('tutScrim')) closeTutorial(); });
     document.addEventListener('keydown', function (e) {
       if (!tutOpen()) return;
@@ -3250,7 +3244,7 @@
       Array.prototype.forEach.call(m.children, function (c) { c.animate([{ opacity: 0 }, { opacity: 1 }], o); });
     });
     if (sc._off) sc._off();
-    m.className = 'modal'; m.textContent = ''; m.style.width = ''; m.style.overflow = ''; m.ondragover = m.ondragleave = m.ondrop = m.onclick = null;
+    m.className = 'modal'; m.textContent = ''; m.style.width = ''; m.style.overflow = ''; m.ondragover = m.ondragleave = m.ondrop = m.onclick = m.leave = null;
     m.appendChild(h('div', { class: 'mh' }, h('h2', { text: title }), h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: closeModal })));
     m.appendChild(body);
     if (footer) { var f = h('div', { class: 'mf' }); footer.forEach(function (b) { if (b) f.appendChild(b); }); m.appendChild(f); }
@@ -3269,6 +3263,19 @@
   function unstackModal() {
     var top = $('modalScrim'), b = stacked; stacked = null; top.removeAttribute('id'); $('modal').removeAttribute('id'); top.hidden = true; setTimeout(function () { top.remove(); }, 300);
     b.sc.id = 'modalScrim'; b.m.id = 'modal'; b.sc.inert = false; summaryOpen = true; pageDepth = 0;
+  }
+  /* Closing New match or Scan paper logs with Cancel, the x or Esc: straight away while nothing has been entered, otherwise it asks first.
+     body: its text boxes are compared with how they were at the start. more(): whether something else was added. */
+  function guardModal(question, body, more) {
+    var m = $('modal'), vals = function () { return Array.prototype.map.call(body.querySelectorAll('input:not([type]),input[type=text]'), function (i) { return i.value.trim(); }).join('\n'); }, was = vals();
+    m.leave = function () {
+      var old = m.querySelector('.leave'); if (old) { old.remove(); return; }  /* Esc again: keep editing */
+      if (vals() === was && !more()) { closeModal(); return; }
+      var back = document.activeElement, keep = h('button', { class: 'btn', text: 'Keep editing', onclick: function () { box.remove(); if (back && back.isConnected) back.focus(); } });
+      var box = h('div', { class: 'leave', role: 'alertdialog', 'aria-label': question }, h('div', { class: 'leavec' }, h('h3', { text: question }), h('p', { text: 'What you have entered will be lost.' }), h('div', { class: 'leaveb' }, keep, h('button', { class: 'btn danger', text: 'Discard', onclick: closeModal }))));
+      m.appendChild(box); keep.focus();
+    };
+    var x = m.querySelector('.mh button'); x.onclick = null; x.replaceWith(h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: m.leave }));
   }
   function closeAll() { for (var i = 0; i < 3 && !$('modalScrim').hidden; i++) closeModal(); }
   function closeModal() {
@@ -3719,7 +3726,7 @@
     $('settingsBtn').addEventListener('click', openSettings);
     $('endBtn').addEventListener('click', confirmEnd);
     $('settingsScrim').addEventListener('mousedown', function (e) { if (!$('settings').contains(e.target)) closeSettings(); });
-    /* New match only closes with its own buttons, so a stray click or Esc never loses what was typed */
+    /* New match and the scan windows never close with a click outside. Esc does the same as their x. */
     function sticky() { return $('modal').classList.contains('nmmodal'); }
     /* a tap or focus anywhere else closes an open team colour slider */
     ['pointerdown', 'focusin'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (e.target.closest && e.target.closest('.nmpop, .nmsw')) return; document.querySelectorAll('.nmpop').forEach(function (p) { p.hidden = true; }); }, true); });
@@ -3732,7 +3739,12 @@
     $('search').addEventListener('input', function () { if (notesOpen()) filterNotes(); else renderLog(); });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
-        if (!$('modalScrim').hidden) { if (!sticky()) closeModal(); return; }
+        if (!$('modalScrim').hidden) {
+          if (e.defaultPrevented) return;
+          var pop = document.querySelector('.nmpop:not([hidden])'); if (pop) { pop.hidden = true; return; }
+          if (!sticky()) closeModal(); else if ($('modal').leave) { e.preventDefault(); $('modal').leave(); }
+          return;
+        }
         if (setOpen()) { if (sStack.length > 1) sPop(); else closeSettings(); return; }
         var et = e.target, inText = et && (et.tagName === 'INPUT' || et.tagName === 'TEXTAREA' || et.tagName === 'SELECT');
         if (S.uid && !escHadOverlay && match() && !match().ended_at && escEmpty && (!inText || et === whoInp || et === whatInp || et === evsInp)) { e.preventDefault(); openNotes(); return; }
