@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 294;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 295;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -93,11 +93,14 @@
       } catch (e) { /* storage full or blocked */ }
     }, 120);
   }
+  /* Rugby is hidden until its release: only the admin account sees it. To release it, return true here. */
+  function rugbyOn() { return !!(readUsageCache() || {}).admin; }
+  function noRugby(list) { return rugbyOn() ? list : list.filter(function (x) { return x.sport !== 'rugby'; }); }
   function settings() {
     var s = (S.profile && S.profile.settings) || {};
     return {
       theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : '',
-      sport: s.sport === 'rugby' ? 'rugby' : 'football',  /* for new matches, and which groups and past matches are shown; each match and group keeps its own */
+      sport: s.sport === 'rugby' && rugbyOn() ? 'rugby' : 'football',  /* for new matches, and which groups and past matches are shown; each match and group keeps its own */
       hk: (s.hk && typeof s.hk === 'object') ? s.hk : {}, hkR: (s.hkR && typeof s.hkR === 'object') ? s.hkR : {},  /* R: the same for rugby */
       hotkeys: !!s.hotkeys,
       useHk: s.useHk !== false,
@@ -1610,7 +1613,7 @@
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); mail.focus(); } });
     mail.value = d.typed; mail.dispatchEvent(new Event('input')); mail.addEventListener('input', function () { d.typed = mail.value; });
     drawChips();
-    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', inp), gsec('Sport', '', spb), gsec('Invite people', '', line, chips, adminBox(d.all, function (v) { d.all = v; })), h('div', { class: 'sfoot' }, mk)]; });
+    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', inp), rugbyOn() ? gsec('Sport', '', spb) : null, gsec('Invite people', '', line, chips, adminBox(d.all, function (v) { d.all = v; })), h('div', { class: 'sfoot' }, mk)]; });
     ready(inp);
   }
   /* After a change the page is drawn again, unless it has been left in the meantime. */
@@ -1693,7 +1696,7 @@
     var uid = S.uid; if (!uid) return;
     try {
       var r = await sb.rpc('my_invites'); if (r.error || !Array.isArray(r.data) || S.uid !== uid) return;
-      var was = invites.length; invites = r.data;
+      var was = invites.length; invites = noRugby(r.data);
       if (was !== invites.length) markInvites();
       showInvite();
     } catch (e) { /* offline */ }
@@ -1722,7 +1725,7 @@
       var r = await Promise.all([sb.rpc('my_shares'), sb.rpc('shared_with_me')]); if (S.uid !== uid) return;
       var was = JSON.stringify([sentTo, grpLogs['@me']]);
       if (!r[0].error && r[0].data) sentTo = r[0].data;
-      if (!r[1].error && Array.isArray(r[1].data)) { r[1].data.forEach(function (x) { x.shared = true; }); grpLogs['@me'] = r[1].data; if (homeTab === '@me' && !sharedLogs().length) homeTab = 'mine'; }
+      if (!r[1].error && Array.isArray(r[1].data)) { r[1].data = noRugby(r[1].data); r[1].data.forEach(function (x) { x.shared = true; }); grpLogs['@me'] = r[1].data; if (homeTab === '@me' && !sharedLogs().length) homeTab = 'mine'; }
       if (!match() && JSON.stringify([sentTo, grpLogs['@me']]) !== was) renderHome();
       showShared();
     } catch (e) { /* offline */ }
@@ -1806,7 +1809,7 @@
     var t = linkToken() || S.metaLink; if (!t || !S.uid || match() || overlayOpen()) return;
     var r = await groupCall('link_preview', { tok: t }); if (!r.ok || match() || overlayOpen()) return;
     var v = r.data; dropLink(); S.metaLink = ''; try { localStorage.setItem('ml:joined', t); } catch (e) {}
-    if (!v) { toast('That group link no longer works'); return; }
+    if (!v || !noRugby([v]).length) { toast('That group link no longer works'); return; }
     if (v.member) { var sw = goSport(v); homeTab = v.id; renderHome(); toast('You are already in ' + v.name + sw); return; }
     if (v.full) { toast(v.name + ' is full'); return; }
     var go = h('button', { class: 'btn primary', text: 'Join', onclick: async function () {
@@ -2975,7 +2978,7 @@
     hs.appendChild(h('div', { class: 'hbar' },
       h('span', { class: 'hname' }, (S.profile && S.profile.display_name) || '', (readUsageCache() || {}).admin ? h('span', { class: 'hadm', text: ' \u00b7 admin' }) : null),
       h('button', { class: 'tcw', type: 'button', 'aria-label': 'Sync timecode', title: 'Sync timecode', onclick: openSync }, h('span', { class: 'hclock', id: 'homeTc' }), syncIcon()),
-      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), !TOUCH ? null : h('button', { class: 'iconbtn', id: 'sportBtn', 'aria-label': 'Sport: ' + sportName(settings().sport), title: sportName(settings().sport), onclick: function () { openSettings(); openSport(true); } }, sIcon(settings().sport)), h('button', { class: 'iconbtn' + (invites.length ? ' dotted' : ''), id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
+      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), !TOUCH || !rugbyOn() ? null : h('button', { class: 'iconbtn', id: 'sportBtn', 'aria-label': 'Sport: ' + sportName(settings().sport), title: sportName(settings().sport), onclick: function () { openSettings(); openSport(true); } }, sIcon(settings().sport)), h('button', { class: 'iconbtn' + (invites.length ? ' dotted' : ''), id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
     var wrap = h('div', { class: 'hwrap' });
     wrap.appendChild(h('button', { class: 'newcard', onclick: openNewMatch },
       (function () { var s = h('span', { class: 'ncplus', 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 2v16M2 10h16"/></svg>'; return s; })(),
@@ -3541,7 +3544,7 @@
       sSect('Account', sRow('user', 'Account', (S.profile && S.profile.display_name) || '', openAccount),
         !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
         sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : sportGroups().length ? String(sportGroups().length) : '', openGroups)),
-      sSect('App', sRow(settings().sport, 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', function () { openSport(); }), sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
+      sSect('App', !rugbyOn() ? null : sRow(settings().sport, 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', function () { openSport(); }), sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
         PHONE ? null : sRow('ball', 'Match defaults', own('def', settings().sport).comp || '', openDefaults)),
       sSect('Help', sRow('help', 'How to use Timecode', '', function () { openTutorial(false, true); }), sRow('fb', 'Feedback', '', openFeedback), sRow('mail', 'Contact support', '', 'mailto:support@timecodelog.com')),
       sSect('About', sRow('doc', 'Terms of Service', '', function () { openDoc('terms'); }), sRow('lock', 'Privacy Policy', '', function () { openDoc('privacy'); })),
