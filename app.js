@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 293;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 294;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3613,7 +3613,7 @@
         may ? sSect.apply(null, ['Share logs', opt('Same as last match', !none && !ids.length, function () { df.share = ''; }), opt('Don\u2019t share', none, function () { df.share = 'none'; df.notes = false; })].concat(gs.map(function (g) {
           var on = ids.indexOf(g.id) >= 0; return opt(g.name, on, function () { df.share = (on ? ids.filter(function (x) { return x !== g.id; }) : ids.concat(g.id)).join(','); });
         }))) : null,
-        may && !none ? h('label', { class: 'gadm' }, nt, 'Add notes') : null];
+        may && !none ? h('label', { class: 'gadm' }, nt, 'Include notes in shared logs') : null];
     }, { sig: function () { return JSON.stringify([df.share, groups.map(function (g) { return [g.id, g.name]; })]); } });
   }
   function openFeedback() {
