@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 295;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 296;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -367,6 +367,15 @@
   }
   function linkToken() { try { var j = JSON.parse(localStorage.getItem('ml:join')); return j && Date.now() - j.at < 7 * 864e5 ? j.t : ''; } catch (e) { return ''; } }
   function dropLink() { try { localStorage.removeItem('ml:join'); } catch (e) {} }
+  /* A friend's link: kept for 30 days and sent along with sign-up. The server decides whether it counts. */
+  function refFromUrl() {
+    var m = /^#ref=([0-9a-f]{12})$/.exec(location.hash); if (!m) return false;
+    try { history.replaceState(null, '', location.pathname + location.search); localStorage.setItem('ml:ref', JSON.stringify({ t: m[1], at: Date.now() })); } catch (e) {}
+    return true;
+  }
+  function refToken() { try { var j = JSON.parse(localStorage.getItem('ml:ref')); return j && Date.now() - j.at < 30 * 864e5 ? j.t : ''; } catch (e) { return ''; } }
+  function dropRef() { try { localStorage.removeItem('ml:ref'); } catch (e) {} }
+  var refOpened = refFromUrl(); if (refOpened) authMode = 'up';
   if (linkFromUrl()) authMode = 'up';
   if (joinMail) { authMode = 'up'; $('aEmail').value = joinMail; }
   /* dir 0: the same form with more or fewer boxes, so what stays glides to its place and what is new fades in. dir 1 or -1: another page, forward or back. */
@@ -385,7 +394,7 @@
     var up = authMode === 'up', ask = authMode === 'forgot', set = authMode === 'reset';
     $('emailRow').hidden = set; $('passRow').hidden = ask; $('aForgot').hidden = authMode !== 'in'; $('passLabel').textContent = set ? 'New password' : 'Password';
     $('authForm').hidden = false; $('inbox').hidden = true;
-    $('codeRow').hidden = !up || (PAID ? !PROMO : !!(joinMail || linkToken())); $('nameRow').hidden = !up; $('authTerms').hidden = !(up && PAID);
+    $('codeRow').hidden = !up || (PAID ? !PROMO : !!(joinMail || linkToken())); $('nameRow').hidden = !up; $('authTerms').hidden = !(up && PAID); $('authRef').hidden = !(up && refToken());
     if (PAID) $('codeLabel').textContent = 'Promo code (optional)';
     $('authGo').textContent = up ? 'Create account' : ask ? 'Send link' : set ? 'Save password' : 'Sign in';
     $('aPass').autocomplete = up || set ? 'new-password' : 'current-password';
@@ -447,12 +456,12 @@
         var code = PAID && !PROMO ? '' : $('aCode').value.trim().toUpperCase();
         if (!code && !PAID && !joinMail && !linkToken()) { err.textContent = 'Enter your access code.'; return; }
         if (pass.length < 6) { err.textContent = PASS_SHORT; return; }
-        var r = await sb.auth.signUp({ email: email, password: pass, options: { data: { access_code: PAID ? undefined : code, promo_code: PAID ? code : undefined, join_token: linkToken() || undefined, display_name: first + ' ' + last }, emailRedirectTo: location.origin + location.pathname } });
+        var r = await sb.auth.signUp({ email: email, password: pass, options: { data: { access_code: PAID ? undefined : code, promo_code: PAID ? code : undefined, join_token: linkToken() || undefined, ref_code: refToken() || undefined, display_name: first + ' ' + last }, emailRedirectTo: location.origin + location.pathname } });
         if (r.error && (joinMail || linkToken()) && !PAID && /database error|access_code/i.test(r.error.message)) { var viaLink = !joinMail; joinMail = ''; dropLink(); renderAuth(); err.textContent = viaLink ? 'That link no longer works. Enter an access code.' : 'No open invite for this email. Enter an access code.'; $('aCode').focus(); return; }
         if (r.error) { err.textContent = /database error|access_code/i.test(r.error.message) ? (PAID ? (code ? 'Invalid promo code' : 'Could not create the account. Try again.') : 'Invalid access code') : /email/i.test(r.error.message) && /valid|format/i.test(r.error.message) ? 'Invalid email' : r.error.message; return; }
         if (!r.data.session) {
           if (r.data.user && r.data.user.identities && !r.data.user.identities.length) { err.textContent = 'An account with this email already exists.'; return; }
-          showInbox(email); return;
+          refOpened = false; showInbox(email); return;
         }
       } else {
         var r2 = await sb.auth.signInWithPassword({ email: email, password: pass });
@@ -691,7 +700,7 @@
   /* ================= matches ================= */
   function usageKey() { return 'ml:usage:' + S.uid; }
   function readUsageCache() { try { return JSON.parse(localStorage.getItem(usageKey())); } catch (e) { return null; } }
-  function withSessions(a, n) { n = n || readUsageCache() || {}; return Object.assign(a, { used: n.used, limit: n.limit, scans_used: n.scans_used, scans_limit: n.scans_limit, resets: n.resets }); }
+  function withSessions(a, n) { n = n || readUsageCache() || {}; return Object.assign(a, { used: n.used, limit: n.limit, bonus: n.bonus, scans_used: n.scans_used, scans_limit: n.scans_limit, resets: n.resets }); }
   async function fetchUsage() {
     try {
       var both = await Promise.all([sb.functions.invoke('admin-stats', { body: {} }), sb.rpc('my_sessions')]), r = both[0], n = both[1] && !both[1].error && both[1].data;
@@ -845,12 +854,12 @@
     { id: 'pro', name: 'Pro', price: 39, n: '25', has: ['Everything in Basic', 'Share logs and create groups', '10 paper log scans a month'] },
     { id: 'team', name: 'Team', price: 249, from: true, n: 'Unlimited', has: ['Everything in Pro', 'Unlimited paper log scans', '5 people, \u00a345 for each extra', 'Pay by invoice'] }];
   function credits() { return (readUsageCache() || {}).credits || null; }
-  function sessLeft(a) { a = a || readUsageCache(); return !a || a.limit == null || a.used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.limit - a.used); }
+  function sessLeft(a) { a = a || readUsageCache(); return !a || a.limit == null || a.used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.limit - a.used) + (a.bonus || 0); }
   /* The same for scanned paper logs: every page of one log together is one scan. */
   function scansLeft(a) { a = a || readUsageCache(); return !a || a.scans_limit == null || a.scans_used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.scans_limit - a.scans_used); }
   function noSessions() {
     if (credits()) { openPlans('No sessions left this month'); return; }
-    var a = readUsageCache() || {}; openModal('No sessions left this month', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'You have used your ' + (a.limit || '') + ' sessions. They reset ' + resetIn(a.resets) + '.' })), [h('button', { class: 'btn primary', text: 'Close', onclick: closeModal })]);
+    var a = readUsageCache() || {}; openModal('No sessions left this month', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'You have used your ' + (a.limit || '') + ' sessions. They reset ' + resetIn(a.resets) + '. Refer a friend and you both get ' + REF_BONUS + ' more.' })), [h('button', { class: 'btn', text: 'Close', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Refer a friend', onclick: function () { closeModal(); openSettings(); openRefer(); } })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   function planOf(id) { return PLANS.filter(function (p) { return p.id === id; })[0] || PLANS[0]; }
@@ -870,11 +879,12 @@
   }
   function planTick() { var e = h('span', { class: 'ptick', 'aria-hidden': 'true' }); e.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>'; return e; }
   function openPlans(title, to, only) {  /* to: the plan to start at, only: show just this plan */
-    var c = credits() || {}, mine = planOf(c.plan), grid = h('div', { class: 'plans' });
+    var soon = !credits(), c = credits() || {}, mine = planOf(c.plan), grid = h('div', { class: 'plans' });
     PLANS.forEach(function (p) {
-      if (only ? p.id !== only : setOpen() && p.id === 'free') return;
-      var on = p === mine, foot = h('span');
-      if (on) foot = c.own && !setOpen() ? h('button', { class: 'btn', text: 'Manage plan', onclick: function () { openManage(title, function () { openPlans(title, null, only); }); } }) : h('span', { class: 'pcur', text: 'Current plan' });
+      if (only ? p.id !== only : !soon && setOpen() && p.id === 'free') return;
+      var on = !soon && p === mine, foot = h('span');
+      if (soon) foot = p.price ? h('span', { class: 'pcur', text: 'Coming later' }) : h('span');
+      else if (on) foot = c.own && !setOpen() ? h('button', { class: 'btn', text: 'Manage plan', onclick: function () { openManage(title, function () { openPlans(title, null, only); }); } }) : h('span', { class: 'pcur', text: 'Current plan' });
       else if (p.id === 'team') foot = h('a', { class: 'btn', href: 'mailto:support@timecodelog.com?subject=' + encodeURIComponent('Timecode Team plan'), text: 'Contact us' });
       else if (mine.id === 'team') foot = h('span');
       else if (p.price) foot = c.next_plan === p.id ? h('span', { class: 'pcur', text: 'From ' + dayText(c.ends) }) : h('button', { class: 'btn' + (p.id === 'pro' ? ' primary' : ''), text: 'Choose ' + p.name, onclick: function () { confirmPlan(p, title, only); } });
@@ -883,7 +893,7 @@
         h('div', { class: 'pnum' }, h('b', { text: p.n }), p.id === 'team' ? ' sessions' : ' sessions a month'),
         (function () { var ul = h('ul'); p.has.forEach(function (t) { ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); if (p.not) ul.appendChild(h('li', { class: 'pno' }, h('span', { class: 'ptick', role: 'img', 'aria-label': 'Not included:', text: '\u00d7' }), h('span', { text: p.not }))); return ul; })(), foot));
     });
-    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''), 'plans');
+    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: soon ? 'Planned prices, billed yearly. Timecode is free for now.' : 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''), 'plans');
     if (to) { var box = grid.closest('.sb') || grid.parentNode, el = grid.querySelector('[aria-label="' + planOf(to).name + '"]'); box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; }
   }
   function dayText(d) { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); }
@@ -935,7 +945,7 @@
       var c = credits(); if (!c) return [];
       var pl = planOf(c.plan), next = c.next_plan && planOf(c.next_plan), more = PLANS[PLANS.indexOf(pl) + 1];
       var done = async function (r, msg) { if (!r.ok) return r.error === 'offline' ? 'Connect to the internet and try again' : 'That did not work. Try again.'; await fetchUsage(); toast(msg); return ''; };
-      return [c.unlimited ? h('div', { class: 'sbig' }, h('div', null, h('span', { class: 'uunl', text: 'Unlimited sessions' }))) : sBig(c.left, (c.left === 1 ? 'session' : 'sessions') + ' left this month', c.resets, usedPc(c.left, c.limit)),
+      return [c.unlimited ? h('div', { class: 'sbig' }, h('div', null, h('span', { class: 'uunl', text: 'Unlimited sessions' }))) : sBig(c.left, (c.left === 1 ? 'session' : 'sessions') + ' left this month', c.resets, usedPc(c.left, c.limit)), c.unlimited ? null : extraRow(readUsageCache()),
         c.unlimited ? h('div', { class: 'sbig' }, h('div', null, h('span', { class: 'uunl', text: 'Unlimited scans' }))) : c.scans ? sScans(c.scans_left, c.scans, c.resets) : null,
         sSect('Your plan', sRow('card', pl.name, c.own || !pl.price ? '\u00a3' + pl.price + (pl.price ? ' a year' : '') : ''),
           c.own ? sRow('info', c.cancelling ? 'Ends on' : next ? 'Changes to ' + next.name : 'Renews on', dayText(c.ends)) : null),
@@ -945,11 +955,31 @@
         more && !(pl.id === 'team') ? h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', text: 'Upgrade', onclick: function () { openPlans(null, c.own ? more.id : null); } })) : null];
     }, { sig: function () { return JSON.stringify(credits()); } });
   }
+  function extraRow(a) { return !a || !a.bonus ? null : sSect('', sRow('gift', 'Extra sessions', String(a.bonus))); }
   function openUsage() {
     sPage('plan', 'Usage', function () {
-      var a = readUsageCache(), left = sessLeft(a); if (left == null) return [];
-      return [sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', a.resets, usedPc(left, a.limit)), scansLeft(a) == null ? null : sScans(scansLeft(a), a.scans_limit, a.resets)];
-    }, { sig: function () { var a = readUsageCache() || {}; return [a.limit, a.used, a.scans_limit, a.scans_used, a.resets].join('/'); } });
+      var a = readUsageCache(); if (sessLeft(a) == null) return []; var left = sessLeft(a) - (a.bonus || 0);
+      return [sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', a.resets, usedPc(left, a.limit)), scansLeft(a) == null ? null : sScans(scansLeft(a), a.scans_limit, a.resets), extraRow(a),
+        sSect('', sRow('card', 'Plans', 'Coming later', function () { openPlans(); }))];
+    }, { sig: function () { var a = readUsageCache() || {}; return [a.limit, a.used, a.bonus, a.scans_limit, a.scans_used, a.resets].join('/'); } });
+  }
+  /* ================= refer a friend ================= */
+  /* The server keeps the rules: new accounts only, one bonus per person, up to 5 friends, and only once the friend has really logged a match. */
+  var REF_BONUS = 3, REF_CAP = 5, refInfo = null;
+  function refUrl() { return location.origin + location.pathname.replace(/index\.html$/, '') + '#ref=' + refInfo.code; }
+  function openRefer() {
+    var bad = false, uid = S.uid; if (refInfo && refInfo.uid !== uid) refInfo = null;
+    sPage('refer', 'Refer a friend', function () {
+      var i = refInfo, share = TOUCH && navigator.share, n = (i || {}).bonus || REF_BONUS, cap = (i || {}).cap || REF_CAP;
+      return [h('div', { class: 'refb' }, h('b', { text: '+' + n + ' sessions for each of you' }), h('p', { text: 'Send your link to a colleague. Once they have signed up and logged their first match, you both get ' + n + ' extra sessions.' })),
+        h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', disabled: !i, text: i ? (share ? 'Share link' : 'Copy link') : bad ? 'No connection' : 'Loading\u2026', onclick: async function () {
+          if (share) { try { await navigator.share({ title: 'Timecode', text: 'Log matches by timecode with Timecode', url: refUrl() }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+          try { await navigator.clipboard.writeText(refUrl()); toast('Link copied'); } catch (e) { toast('Could not copy the link'); }
+        } })),
+        !i ? null : sSect('Your referrals', sRow('groups', 'Friends who logged a match', i.done + ' of ' + cap), i.joined ? sRow('user', 'Signed up, no match yet', String(i.joined)) : null, sRow('gift', 'Extra sessions left', String(i.left)), i.mine === 'waiting' ? sRow('info', 'Log your first match', '+' + n) : null),
+        h('p', { class: 'refp', text: 'New accounts only, up to ' + cap + ' friends. A match counts with 10 entries and at least 20 minutes of logging. Extra sessions don\u2019t expire and are used once your monthly ones run out.' })];
+    }, { sig: function () { return JSON.stringify(refInfo) + bad; } });
+    groupCall('my_referral').then(function (r) { if (S.uid !== uid) return; if (r.ok && r.data && r.data.code) refInfo = Object.assign({ uid: uid }, r.data); else bad = !refInfo; sRedraw(); });
   }
   function openManage(title, back) {
     if (setOpen()) { if (credits()) openPlan(); return; }
@@ -1805,6 +1835,7 @@
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   async function checkLink() {
+    if (S.uid && refToken()) { dropRef(); if (refOpened) toast('Referral links only work for new accounts'); } refOpened = false;
     if (joinMail && S.uid && !match() && !overlayOpen()) { var im = joinMail; joinMail = ''; if (im.toLowerCase() !== S.email.toLowerCase()) { wrongMail(im); return; } }
     var t = linkToken() || S.metaLink; if (!t || !S.uid || match() || overlayOpen()) return;
     var r = await groupCall('link_preview', { tok: t }); if (!r.ok || match() || overlayOpen()) return;
@@ -1820,7 +1851,7 @@
     openModal('Join ' + v.name + '?', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: v.by + ' invited you to join a ' + (isRugby(v) ? 'rugby ' : '') + 'group.' })), [go]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
-  window.addEventListener('hashchange', function () { var jm = mailFromUrl(); if (jm) { joinMail = jm; if (S.uid) checkLink(); else { authMode = 'up'; $('aEmail').value = jm; renderAuth(); } return; } if (!linkFromUrl()) return; if (S.uid) checkLink(); else { authMode = 'up'; renderAuth(); } });
+  window.addEventListener('hashchange', function () { var jm = mailFromUrl(); if (jm) { joinMail = jm; if (S.uid) checkLink(); else { authMode = 'up'; $('aEmail').value = jm; renderAuth(); } return; } if (refFromUrl()) { refOpened = true; if (S.uid) checkLink(); else { authMode = 'up'; renderAuth(); } return; } if (!linkFromUrl()) return; if (S.uid) checkLink(); else { authMode = 'up'; renderAuth(); } });
   function groupTabs() {
     var t = h('div', { class: 'gtabs', role: 'tablist', 'aria-label': 'Past matches' }), saved = settings().tabs;
     function rank(g) { var i = saved.indexOf(g.id); return i < 0 ? 999 : i; }  /* a tab that is new goes last */
@@ -3158,7 +3189,7 @@
     { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>Start logging</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting ' + (rg ? 'XVs and replacements' : 'XIs and subs') + ' are imported in a few seconds. Choose <b>football</b> or <b>rugby union</b> in Settings.',
       pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>' + (rg ? 'Leicester' : 'Brentford') + '</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>' + (rg ? 'Saracens' : 'Newcastle') + '</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
-    { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. A session is counted once the match is <b>kicked off</b>, a scan for each <b>paper log</b> you scan. You can view what you have left in <b>Settings</b>.',
+    { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. A session is counted once the match is <b>kicked off</b>, a scan for each <b>paper log</b> you scan. See what you have left, or <b>refer a friend</b> for 3 extra sessions each, in <b>Settings</b>.',
       pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div class="on"><span>Paper log scanned</span><b>1 scan</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry. If the timecode differs from EVS, click it to sync.',
       pic: '<div class="tuc"><div class="tucomp' + (rg ? ' nm' : '') + '"><span class="tutc">20:14:07</span>' + (rg ? '' : '<span class="tumin">23\'</span>') + '<span class="tuin">' + (rg ? 'Harris' : 'Schade') + '</span><span class="tuin">' + (rg ? 'Line break' : 'Chance') + '</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
@@ -3462,6 +3493,7 @@
     keys: '<rect x="3" y="6.500" width="18" height="11" rx="2"/><path d="M7 10.500h.01M11 10.500h.01M15 10.500h.01M8.500 14h7"/>', fb: '<path d="M4 5.500h16v11H11l-4.500 3.500v-3.500H4z"/>', mail: '<rect x="3.500" y="5.500" width="17" height="13" rx="2"/><path d="m4.500 7 7.500 6 7.500-6"/>',
     doc: '<path d="M6.500 3.500h7l4 4v13h-11zM13.500 3.500v4h4M9.500 12.500h5M9.500 16h5"/>', lock: '<rect x="5.500" y="10.500" width="13" height="9" rx="2"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/>', trash: '<path d="M4.500 6.500h15M9.500 6.500v-2h5v2M6.500 6.500l.8 13h9.400l.8-13M10.200 10v6M13.800 10v6"/>',
     out: '<path d="M10 4.500H5.500v15H10M14.500 8l4 4-4 4M18.500 12H9.500"/>', info: '<circle cx="12" cy="12" r="8.200"/><path d="M12 11v5M12 8h.01"/>', chart: '<path d="M4.500 19.500h15M7 16v-5M12 16V6M17 16v-8"/>', plus: '<path d="M12 5.500v13M5.500 12h13"/>', down: '<path d="M12 4.500v10.500M7.500 11l4.500 4.500 4.500-4.500M4.500 19.500h15"/>', help: '<circle cx="12" cy="12" r="8.200"/><path d="M9.700 9.700a2.400 2.400 0 0 1 4.600.9c0 1.600-2.300 1.900-2.300 3.300M12 16.500h.01"/>', football: '<circle cx="12" cy="12" r="8.650" stroke-width="1.500"/><clipPath id="ID"><circle cx="12" cy="12" r="9.400"/></clipPath><g clip-path="url(#ID)" fill="currentColor" stroke="none"><polygon points="14.47,10.47 16.98,13.27 15.10,16.52 11.42,15.74 11.03,12.00"/><polygon points="15.88,0.98 18.16,4.12 15.88,7.26 12.19,6.06 12.19,2.18"/><polygon points="24.10,12.30 21.82,15.44 18.13,14.24 18.13,10.36 21.82,9.16"/><polygon points="15.88,23.62 12.19,22.42 12.19,18.54 15.88,17.34 18.16,20.48"/><polygon points="2.57,19.29 2.57,15.42 6.26,14.22 8.54,17.35 6.26,20.49"/><polygon points="2.57,5.31 6.26,4.11 8.54,7.25 6.26,10.38 2.57,9.18"/></g>', rugby: '<ellipse cx="12" cy="12" rx="9.600" ry="5.800" transform="rotate(-45 12 12)"/><path d="M8.800 15.200l6.400-6.400M9.200 12.600l2.200 2.200M10.900 10.900l2.200 2.200M12.600 9.200l2.200 2.200"/>', ball: '<rect x="3.500" y="5.500" width="17" height="13" rx="1.500"/><path d="M12 5.500v13"/><circle cx="12" cy="12" r="2.600"/>',
+    gift: '<rect x="4" y="8.500" width="16" height="4" rx="1"/><path d="M5.500 12.500v7h13v-7M12 8.500v11M12 8.500C10 8.500 7.500 7.900 7.500 6S10.800 4 12 8.500C13.200 4 16.500 4 16.500 6s-2.500 2.500-4.500 2.500"/>',
     receipt: '<path d="M6 3.500h12v17l-2.400-1.600-2.400 1.600-2.400-1.600-2.400 1.600L6 20.500zM9.500 8.500h5M9.500 12.500h5"/>', x: '<path d="M7 7l10 10M17 7 7 17"/>', go: '<path d="m9 5 7 7-7 7"/>', back: '<path d="M20 12H4.500M11 5.500 4.500 12l6.500 6.500"/>' };
   var clipN = 0;  /* the football's clip needs a name of its own each time */
   function sIcon(n, cls) { var e = h('span', { class: cls || 'si', 'aria-hidden': 'true' }); e.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (cls ? 2 : 1.7) + '" stroke-linecap="round" stroke-linejoin="round">' + S_ICONS[n].replace(/ID\b/g, 'fb' + (++clipN)) + '</svg>'; return e; }
@@ -3543,6 +3575,7 @@
     return [
       sSect('Account', sRow('user', 'Account', (S.profile && S.profile.display_name) || '', openAccount),
         !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
+        sRow('gift', 'Refer a friend', '', openRefer),
         sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : sportGroups().length ? String(sportGroups().length) : '', openGroups)),
       sSect('App', !rugbyOn() ? null : sRow(settings().sport, 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', function () { openSport(); }), sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
         PHONE ? null : sRow('ball', 'Match defaults', own('def', settings().sport).comp || '', openDefaults)),

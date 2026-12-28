@@ -649,6 +649,7 @@ body.dragsub .pp.sbd{opacity:.4}
 .unum{display:grid;gap:8px}
 .usersb{padding:16px 22px 22px}.usersb .utab{align-self:start;border-radius:8px}.usersm .ur{grid-template-columns:minmax(0,1fr) 70px 60px 70px;padding:10px 14px}
 .authcard[hidden]{display:none}
+.authref{font-size:14px;line-height:1.5;color:var(--muted);text-align:center}.authref b{color:var(--text);font-weight:600}.refb{padding:0 4px}.refb b{display:block;font-size:20px;line-height:1.3;font-weight:600}.refb p{margin:8px 0 0;color:var(--muted);line-height:1.55}.refp{margin-bottom:0;padding:0 4px;font-size:13px;line-height:1.5;color:var(--faint)}
 .authterms{font-size:12.5px;line-height:1.5;color:var(--muted);text-align:center}.authterms a,.buyl a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .inbox{text-align:center}.inbox h1{margin:6px 0 0;font-size:18px;font-weight:600}.inbox p{margin:0;font-size:14px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}.inbox p b{color:var(--text);font-weight:500}.inbox .btn{height:42px;justify-content:center}.inmsg{font-size:13px;color:var(--muted);min-height:18px}.inbox button:disabled{opacity:.45}
 
@@ -820,6 +821,7 @@ body.dragsub .pp.sbd{opacity:.4}
     <div class="row" id="codeRow" hidden><label class="label" id="codeLabel" for="aCode">Access code</label><input id="aCode" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></div>
     <div class="err" id="authErr" role="alert"></div>
     <button class="btn primary" id="authGo" type="submit" style="height:42px;justify-content:center">Sign in</button>
+    <div class="authref" id="authRef" hidden>You and your friend each get <b>3 extra sessions</b> once you have logged your first match.</div>
     <div class="authterms" id="authTerms" hidden>By creating an account you agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</div>
     <div class="authswitch" id="authSwitch"></div>
     <div class="byline">© 2026 Julian Classen</div>
@@ -885,8 +887,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798465514"></script>
-<script src="logic.js?v=1798465514"></script>
-<script src="app.js?v=1798465514"></script>
+<script src="config.js?v=1798472885"></script>
+<script src="logic.js?v=1798472885"></script>
+<script src="app.js?v=1798472885"></script>
 </body>
 </html>
