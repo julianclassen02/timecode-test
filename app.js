@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 300;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 301;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -943,9 +943,9 @@
   function openPlan() {
     sPage('plan', 'Plan', function () {
       var c = credits(); if (!c) return [];
-      var x = (readUsageCache() || {}).bonus || 0, left = c.left + x, pl = planOf(c.plan), next = c.next_plan && planOf(c.next_plan), more = PLANS[PLANS.indexOf(pl) + 1];
+      var pl = planOf(c.plan), next = c.next_plan && planOf(c.next_plan), more = PLANS[PLANS.indexOf(pl) + 1];
       var done = async function (r, msg) { if (!r.ok) return r.error === 'offline' ? 'Connect to the internet and try again' : 'That did not work. Try again.'; await fetchUsage(); toast(msg); return ''; };
-      return [c.unlimited ? h('div', { class: 'sbig' }, h('div', null, h('span', { class: 'uunl', text: 'Unlimited sessions' }))) : sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', c.resets, usedPc(left, c.limit + x)),
+      return [c.unlimited ? h('div', { class: 'sbig' }, h('div', null, h('span', { class: 'uunl', text: 'Unlimited sessions' }))) : sBig(c.left, (c.left === 1 ? 'session' : 'sessions') + ' left this month', c.resets, usedPc(c.left, c.limit)), c.unlimited ? null : extraRow(readUsageCache()),
         c.unlimited ? h('div', { class: 'sbig' }, h('div', null, h('span', { class: 'uunl', text: 'Unlimited scans' }))) : c.scans ? sScans(c.scans_left, c.scans, c.resets) : null,
         sSect('Your plan', sRow('card', pl.name, c.own || !pl.price ? '\u00a3' + pl.price + (pl.price ? ' a year' : '') : ''),
           c.own ? sRow('info', c.cancelling ? 'Ends on' : next ? 'Changes to ' + next.name : 'Renews on', dayText(c.ends)) : null),
@@ -953,12 +953,13 @@
           c.cancelling ? sBusy('card', 'Keep plan', 'Saving\u2026', async function () { return done(await planCall({ action: 'resume' }), 'Your plan will renew'); }) : sRow('x', 'Cancel plan', '', function () { cancelPlan(); }, 'red'),
           c.cancelling && c.refund_until ? sRow('x', 'End now and refund', '', function () { cancelPlan(); }, 'red') : null) : null,
         more && !(pl.id === 'team') ? h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', text: 'Upgrade', onclick: function () { openPlans(null, c.own ? more.id : null); } })) : null];
-    }, { sig: function () { return JSON.stringify([credits(), (readUsageCache() || {}).bonus]); } });
+    }, { sig: function () { return JSON.stringify(credits()); } });
   }
+  function extraRow(a) { return !a || !a.bonus ? null : sSect('', sRow('gift', 'Extra sessions', String(a.bonus))); }
   function openUsage() {
     sPage('plan', 'Usage', function () {
-      var a = readUsageCache(); if (sessLeft(a) == null) return []; var left = sessLeft(a);
-      return [sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', a.resets, usedPc(left, a.limit + (a.bonus || 0))), scansLeft(a) == null ? null : sScans(scansLeft(a), a.scans_limit, a.resets),
+      var a = readUsageCache(); if (sessLeft(a) == null) return []; var left = sessLeft(a) - (a.bonus || 0);
+      return [sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', a.resets, usedPc(left, a.limit)), scansLeft(a) == null ? null : sScans(scansLeft(a), a.scans_limit, a.resets), extraRow(a),
         sSect('', sRow('card', 'Plans', 'Coming soon', function () { openPlans(); }))];
     }, { sig: function () { var a = readUsageCache() || {}; return [a.limit, a.used, a.bonus, a.scans_limit, a.scans_used, a.resets].join('/'); } });
   }
@@ -975,7 +976,7 @@
           if (share) { try { await navigator.share({ title: 'Timecode', text: 'Log matches by timecode with Timecode', url: refUrl() }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
           try { await navigator.clipboard.writeText(refUrl()); toast('Link copied'); } catch (e) { toast('Could not copy the link'); }
         } })),
-        !i ? null : sSect('Your referrals', sRow('groups', 'Remaining referrals', String(Math.max(0, cap - i.done))), i.joined ? sRow('user', 'Signed up, no match yet', String(i.joined)) : null, sRow('gift', 'Extra sessions left', String(i.left)), i.mine === 'waiting' ? sRow('info', 'Log your first match', '+' + n) : null),
+        !i ? null : sSect('Your referrals', sRow('groups', 'Remaining referrals', String(Math.max(0, cap - i.done))), sRow('gift', 'Extra sessions left', String(i.left)), i.mine === 'waiting' ? sRow('info', 'Log your first match', '+' + n) : null),
         h('p', { class: 'refp', text: 'New accounts only, up to ' + cap + ' referrals. A match counts with 10 entries and at least 20 minutes of logging. Extra sessions never expire.' })];
     }, { sig: function () { return JSON.stringify(refInfo) + bad; } });
     groupCall('my_referral').then(function (r) { if (S.uid !== uid) return; if (r.ok && r.data && r.data.code) refInfo = Object.assign({ uid: uid }, r.data); else bad = !refInfo; sRedraw(); });
