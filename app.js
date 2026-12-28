@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 296;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 297;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -971,13 +971,13 @@
     var bad = false, uid = S.uid; if (refInfo && refInfo.uid !== uid) refInfo = null;
     sPage('refer', 'Refer a friend', function () {
       var i = refInfo, share = TOUCH && navigator.share, n = (i || {}).bonus || REF_BONUS, cap = (i || {}).cap || REF_CAP;
-      return [h('div', { class: 'refb' }, h('b', { text: '+' + n + ' sessions for each of you' }), h('p', { text: 'Send your link to a colleague. Once they have signed up and logged their first match, you both get ' + n + ' extra sessions.' })),
+      return [h('div', { class: 'refb' }, h('b', { text: 'Earn free sessions for a referral' }), h('p', { text: 'Send your link to a colleague. Once they have signed up and logged their first match, you both get ' + n + ' extra sessions for free.' })),
         h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', disabled: !i, text: i ? (share ? 'Share link' : 'Copy link') : bad ? 'No connection' : 'Loading\u2026', onclick: async function () {
           if (share) { try { await navigator.share({ title: 'Timecode', text: 'Log matches by timecode with Timecode', url: refUrl() }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
           try { await navigator.clipboard.writeText(refUrl()); toast('Link copied'); } catch (e) { toast('Could not copy the link'); }
         } })),
-        !i ? null : sSect('Your referrals', sRow('groups', 'Friends who logged a match', i.done + ' of ' + cap), i.joined ? sRow('user', 'Signed up, no match yet', String(i.joined)) : null, sRow('gift', 'Extra sessions left', String(i.left)), i.mine === 'waiting' ? sRow('info', 'Log your first match', '+' + n) : null),
-        h('p', { class: 'refp', text: 'New accounts only, up to ' + cap + ' friends. A match counts with 10 entries and at least 20 minutes of logging. Extra sessions don\u2019t expire and are used once your monthly ones run out.' })];
+        !i ? null : sSect('Your referrals', sRow('groups', 'Remaining referrals', String(Math.max(0, cap - i.done))), i.joined ? sRow('user', 'Signed up, no match yet', String(i.joined)) : null, sRow('gift', 'Extra sessions left', String(i.left)), i.mine === 'waiting' ? sRow('info', 'Log your first match', '+' + n) : null),
+        h('p', { class: 'refp', text: 'New accounts only, up to ' + cap + ' friends. A match counts with 10 entries and at least 20 minutes of logging. Extra sessions never expire.' })];
     }, { sig: function () { return JSON.stringify(refInfo) + bad; } });
     groupCall('my_referral').then(function (r) { if (S.uid !== uid) return; if (r.ok && r.data && r.data.code) refInfo = Object.assign({ uid: uid }, r.data); else bad = !refInfo; sRedraw(); });
   }
