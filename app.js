@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 307;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 308;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2117,18 +2117,18 @@
       h('div', { class: 'syrow' }, h('label', { class: 'sybox' }, inp, h('i', { text: ':00:00' })),
         /* timed from the press, not the release */
         h('button', { class: 'btn primary', type: 'submit', text: 'Sync', onpointerdown: function () { pressed = Date.now(); } })),
-      h('div', { class: 'sylap' }, h('span', { text: TOUCH ? 'This iPad' : 'This laptop' }), h('b', { id: 'syLap' })),
+      h('div', { class: 'sylap' }, offset() ? h('button', { type: 'button', text: 'Reset to ' + (TOUCH ? 'iPad' : 'laptop') + ' time', onclick: function () { applySync(halfDay(-((m && m.tc_offset_min) || 0) * 60), !!fix && fix.checked, true); } }) : h('span', { text: TOUCH ? 'This iPad' : 'This laptop' }), h('b', { id: 'syLap' })),
       fix ? h('label', { class: 'gadm' }, fix, h('span', { text: 'Also correct the ' + (rows === 1 ? 'row' : rows + ' rows') + ' already logged' })) : null);
     openModal('Sync timecode', body);
-    $('modal').classList.add('symodal'); $('modal').style.width = 'min(440px,calc(100% - 32px))'; tickSync(); ready(inp, true);
+    $('modal').classList.add('symodal'); $('modal').style.width = 'min(356px,calc(100% - 32px))'; tickSync(); ready(inp, true);
   }
   function tickSync() { var e = $('syLap'); if (e) e.textContent = L.fmtTC(L.todTC(Date.now(), 0)).slice(0, 8); }
-  function applySync(off, all) {
+  function applySync(off, all, back) {
     var was = tcOff, by = halfDay(off - was), m = match(), ids = {};
     if (all) S.events.forEach(function (e) { if (e.tc != null) ids[e.id] = 1; });
     setTcOff(off); if (m) moveMatch(m, by, ids, all);
     closeModal(); tick(); if (m) $('who').focus();
-    toast('Timecode synced', 'Undo', function () {
+    toast(back ? 'Timecode reset' : 'Timecode synced', 'Undo', function () {
       setTcOff(was); if (m && S.matchId === m.id) moveMatch(match(), -by, ids, all); tick();
     });
   }
