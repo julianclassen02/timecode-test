@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 325;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 326;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3235,7 +3235,7 @@
     { t: 'Start a match', d: (PHONE ? 'On a laptop or iPad, press' : 'Press') + ' <b>Start logging</b>, enter team names and drop in the <b>lineup screenshots</b>. The starting ' + (rg ? 'XVs and replacements' : 'XIs and subs') + ' are imported in a few seconds.',
       pic: '<div class="tuc tunm"><div class="tutm"><span class="tud" style="background:#e30613"></span>' + (rg ? 'Leicester' : 'Brentford') + '</div><span class="tuv">vs</span><div class="tutm"><span class="tud" style="background:#2b2b2b;box-shadow:0 0 0 1.5px #fff inset"></span>' + (rg ? 'Saracens' : 'Newcastle') + '</div>' +
            '<div class="tudz"><span class="tushot"><i></i><i></i><i></i><i></i></span><span class="tushot"><i></i><i></i><i></i></span><span class="tudzt">Drop lineup screenshots here</span></div></div>' },
-    { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. A session is counted once the match is <b>kicked off</b>, a scan for each <b>paper log</b> you scan. ' +
+    { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. ' +
         ((readUsageCache() || {}).credits ? 'View remaining sessions and upgrade your plan in <b>Settings</b>.' : 'View remaining sessions in <b>Settings</b>.'),
       pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div class="on"><span>Paper log scanned</span><b>1 scan</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
     { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry.',
