@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 326;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 327;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -103,6 +103,7 @@
       sport: s.sport === 'rugby' && rugbyOn() ? 'rugby' : 'football',  /* for new matches, and which groups and past matches are shown; each match and group keeps its own */
       hk: (s.hk && typeof s.hk === 'object') ? s.hk : {}, hkR: (s.hkR && typeof s.hkR === 'object') ? s.hkR : {},  /* R: the same for rugby */
       hotkeys: !!s.hotkeys,
+      hkl: Array.isArray(s.hkl) ? s.hkl : null, hklR: Array.isArray(s.hklR) ? s.hklR : null,  /* the AP's hotkeys in order; null = the standard four */
       useHk: s.useHk !== false,
       keys: Array.isArray(s.keys) ? s.keys : clone(DEFAULT_SETTINGS.keys),
       customTags: Array.isArray(s.customTags) ? s.customTags : [],
@@ -2468,7 +2469,10 @@
   /* Name and description in a logged row: plain text that shows a box on hover and edits in place. Enter or click away saves, Esc undoes. */
   /* logged rows, notes and the preview show hours:minutes:seconds; only the big clocks show frames */
   function tcShort(tc) { var t = L.fmtTC(tc); return /^\d\d:\d\d:\d\d:\d\d$/.test(t) ? t.slice(0, 8) : t; }
-  function goalKeys(sport) { var k = eventKeys(sport); return { goal: k[0][1], own: k[1][1], t: k[0][1], c: k[1][1], p: k[2][1] }; }
+  function goalKeys(sport) {
+    sport = sport || sportOf(match());
+    return sport === 'rugby' ? { t: roleWord('try', sport), c: roleWord('con', sport), p: roleWord('pg', sport) } : { goal: roleWord('goal', sport), own: roleWord('own', sport) };
+  }
   /* The score of a finished log: counted from its entries, plus what was corrected by hand (o: [home, away] to add). */
   function logScore(events, x) {
     var s = scoreOf(events, x), o = x.score && x.score.o; if (!o) return s;
@@ -2875,7 +2879,7 @@
     /* red cards are the Red card hotkey's text logged against a player */
     var gk = goalKeys(), goals = {}, rug = !!m && isRugby(m);
     S.events.forEach(function (r) { if (r.kind !== 'player') return; var g = rug ? ((L.pointsOf(r.what, gk) || {}).k === 'try' ? 'try' : null) : L.isGoal(r.what, gk); if (g) (goals[r.team + ':' + r.number] = goals[r.team + ':' + r.number] || []).push(g); });
-    var redWord = L.norm(eventKeys()[2][1]), yellowWord = L.norm(eventKeys()[3][1]), reds = {}, yellows = {};
+    var redWord = L.norm(roleWord('red')), yellowWord = L.norm(roleWord('yellow')), reds = {}, yellows = {};
     S.events.forEach(function (r) {
       if (r.kind !== 'player') return; var id = r.team + ':' + r.number, what = L.norm(r.what), min = !rug && r.min_label && r.min_label !== '-' ? r.min_label : '';
       if (!rug) { if (what === redWord && !reds[id]) reds[id] = min; return; }
@@ -2939,17 +2943,30 @@
       box.appendChild(h('div', { class: 'pfoot' }, addB(), h('button', { text: 'Replace lineup', onclick: function () { pf.click(); } }))); box.appendChild(pf);
     });
   }
-  /* Fixed number hotkeys. Plain numbers work when no box has the cursor; hold Option (Alt) while typing. */
-  var EVENT_DEFAULTS = { '2': 'goal', '3': 'own goal', '4': 'red card', '5': 'penalty conceded' }, RUGBY_EVENTS = { '2': 'try', '3': 'conversion', '4': 'penalty goal', '5': 'yellow card' };
+  /* Number hotkeys: 1 starts the clock, the AP's own follow from 2, the number after the last one stops it.
+     Plain numbers work when no box has the cursor; hold Option (Alt) while typing. */
+  var EVENT_DEFAULTS = [['goal', 'goal'], ['own', 'own goal'], ['red', 'red card'], ['pen', 'penalty conceded']],
+    RUGBY_EVENTS = [['try', 'try'], ['con', 'conversion'], ['pg', 'penalty goal'], ['yellow', 'yellow card']], HK_MAX = 7;
   function eventDefaults(sport) { return sport === 'rugby' ? RUGBY_EVENTS : EVENT_DEFAULTS; }
   function cap1(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
-  /* Keys 2-5 can be renamed in Settings; the text is the button label and what gets filled into Description. */
+  /* [{n: name, r: what it counts as}]. Renaming keeps what it counts as, so a renamed Goal still scores. */
+  function hotList(sport) {
+    var l = own('hkl', sport);
+    if (l) return l.filter(function (x) { return x && String(x.n || '').trim(); }).slice(0, HK_MAX);
+    var old = own('hk', sport) || {};  /* names changed before hotkeys could be added and removed */
+    return eventDefaults(sport).map(function (d, i) { return { n: String(old[i + 2] || '').trim() || d[1], r: d[0] }; });
+  }
+  /* The text is the button label and what gets filled into Description. */
   function eventKeys(sport) {
-    sport = sport || sportOf(match()); var hk = own('hk', sport), names = eventDefaults(sport);
-    return ['2', '3', '4', '5'].map(function (n) {
-      var t = String(hk[n] || '').trim() || names[n];
-      return [n, t.toLowerCase(), cap1(t)];
-    });
+    sport = sport || sportOf(match());
+    return hotList(sport).map(function (x, i) { var t = String(x.n).trim(); return [String(i + 2), t.toLowerCase(), cap1(t)]; });
+  }
+  function stopKey() { return String(hotList(sportOf(match())).length + 2); }
+  /* The word that counts as a goal, a card and so on: the hotkey's name, or the standard word once it has been removed. */
+  function roleWord(role, sport) {
+    sport = sport || sportOf(match());
+    var x = hotList(sport).filter(function (k) { return k.r === role; })[0], d = eventDefaults(sport).filter(function (k) { return k[0] === role; })[0];
+    return String(x ? x.n : d ? d[1] : '').trim().toLowerCase();
   }
   function clockKey(kind) {
     var m = match(), step = m && !m.ended_at ? L.nextStep(m.periods || {}, { et: m.has_et, pens: m.has_pens, sport: sportOf(m) }) : null;
@@ -2974,15 +2991,17 @@
     $('endBtn').hidden = !m || !!m.ended_at; $('notesBtn').hidden = !m || !!m.ended_at;
     bar.classList.toggle('nokeys', !settings().useHk);
     if (bar.hidden) return;
+    bar.classList.toggle('many', TOUCH || eventKeys().length > 4);  /* stacked: iPad is too narrow for number and name side by side */
     function key(n, label, cls, disabled) {
       return h('button', { class: 'hkb' + (cls ? ' ' + cls : ''), 'data-key': n, disabled: !!disabled, title: 'Key ' + n, onclick: function () { runHotkey(n); } },
         h('kbd', { text: n }), h('span', { text: label }));
     }
     var peek = peekLabels(m), start = clockKey('start'), end = clockKey('end');
-    bar.appendChild(key('1', start ? start.label : peek.start || 'Match over', start ? 'go' : '', !start));
+    bar.appendChild(key('1', start ? start.label : peek.start || 'Match over', 'clk' + (start ? ' go' : ''), !start));
+    var last = stopKey();
     eventKeys().forEach(function (k) { bar.appendChild(key(k[0], k[2])); });
-    if (!end && canEnd(m)) bar.appendChild(key('6', ui.endArmed ? 'Confirm end' : 'End session', 'endsess' + (ui.endArmed ? ' armed' : '')));
-    else bar.appendChild(key('6', end ? end.label : peek.end || 'Half time', end ? 'stop' : '', !end));
+    if (!end && canEnd(m)) bar.appendChild(key(last, ui.endArmed ? 'Confirm end' : 'End session', 'clk last endsess' + (ui.endArmed ? ' armed' : '')));
+    else bar.appendChild(key(last, end ? end.label : peek.end || 'Half time', 'clk last' + (end ? ' stop' : ''), !end));
   }
   function runHotkey(n) {
     if (!match()) return;
@@ -2991,7 +3010,7 @@
     var ev = eventKeys().filter(function (k) { return k[0] === n; })[0];
     if (ev) { fireHotkey(ev[1]); return; }
     if (n === '1' && clockKey('start')) doStep();
-    if (n === '6') { if (clockKey('end')) doStep(); else if (canEnd(match())) endSession(); }
+    if (n === stopKey()) { if (clockKey('end')) doStep(); else if (canEnd(match())) endSession(); }
   }
   /* Team name, colour dot and score sit in the top panel, directly above each lineup. */
   /* Tap a big team name to rename it in place: Enter or clicking away saves, Esc cancels. */
@@ -3674,22 +3693,33 @@
     }, { sig: function () { return themeChoice() + effTheme(); } });
   }
   function openKeys() {
-    var m = match(), locked = !!(m && !m.ended_at && m.periods && L.currentPeriodKey(m.periods)), sp = sportOf(m), names = eventDefaults(sp);
+    var m = match(), locked = !!(m && !m.ended_at && m.periods && L.currentPeriodKey(m.periods)), sp = sportOf(m), adding = false;
+    function save(list) { setOwn('hkl', list, sp); renderAll(); }
     sPage('keys', 'Hotkeys', function () {
-      var boxes = ['2', '3', '4', '5'].map(function (n) {
-        var cur = String(own('hk', sp)[n] || '').trim(), inp = h('input', { value: cur || names[n], maxlength: '16', 'aria-label': 'Hotkey ' + n, autocomplete: 'off', spellcheck: 'false', disabled: locked });
-        inp.addEventListener('change', function () {
-          var v = inp.value.trim(), m2 = Object.assign({}, own('hk', sp));
-          if (!v || v.toLowerCase() === names[n]) { delete m2[n]; inp.value = names[n]; } else m2[n] = v;
-          setOwn('hk', m2, sp); renderHotbar();
-        });
+      var list = hotList(sp).map(function (x) { return { n: x.n, r: x.r }; });
+      function row(i, x) {
+        var inp = h('input', { value: x ? cap1(x.n) : '', maxlength: '16', 'aria-label': 'Hotkey ' + (i + 2), autocomplete: 'off', spellcheck: 'false', disabled: locked });
         inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); e.stopPropagation(); });
-        return h('div', { class: 'hkrow' }, h('kbd', { text: n }), inp);
-      });
+        if (x) inp.addEventListener('change', function () { var v = inp.value.trim(); if (!v) { inp.value = cap1(x.n); return; } x.n = v; save(list); });
+        else inp.addEventListener('blur', function () {  /* the new, still unnamed one */
+          if (!adding) return; adding = false; var v = inp.value.trim(); if (v) save(list.concat({ n: v, r: null }));
+          setTimeout(sRedraw, 0);
+        });
+        return h('div', { class: 'hkrow' }, h('kbd', { text: String(i + 2) }), h('div', { class: 'hkf' }, inp,
+          h('button', { class: 'hkx', type: 'button', 'aria-label': 'Remove hotkey ' + (i + 2), text: '\u00d7', disabled: locked, onmousedown: function (e) { e.preventDefault(); }, onclick: function () {
+            if (x) { list.splice(i, 1); save(list); } else adding = false;
+            sRedraw();
+          } })));
+      }
+      var rows = list.map(function (x, i) { return row(i, x); });
+      if (adding) rows.push(row(list.length, null));
+      var more = !locked && !adding && list.length < HK_MAX ? h('button', { class: 'btn hkadd', type: 'button', text: '+ Add hotkey', onclick: function () {
+        adding = true; sRedraw(); var all = document.querySelectorAll('.hkgrid input'); if (all.length) all[all.length - 1].focus();
+      } }) : null;
       return [sSect.apply(null, [''].concat([[true, 'On'], [false, 'Off']].map(function (o) {
         var on = !!settings().useHk === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ useHk: o[0] }); renderAll(); sRedraw(); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
-      }))), h('section', { class: 'ssec' + (settings().useHk ? '' : ' faded') }, h('div', { class: 'label', text: locked ? 'Names locked during a match' : sp === 'rugby' ? 'Rugby names' : 'Names' }), h.apply(null, ['div', { class: 'hkgrid' }].concat(boxes)))];
-    }, { sig: function () { return String(!!settings().useHk); } });
+      }))), h('section', { class: 'ssec' + (locked ? ' locked' : settings().useHk ? '' : ' faded') }, h('div', { class: 'label', text: locked ? 'Locked during a match' : 'Edit' }), h.apply(null, ['div', { class: 'hkgrid' }].concat(rows)), more)];
+    }, { sig: function () { return [!!settings().useHk, adding, own('hkl', sp) ? hotList(sp).map(function (x) { return x.n; }).join('|') : '', hotList(sp).length].join(','); } });
   }
   /* What New match starts with. It can still be changed there for each match. */
   function openDefaults() {
@@ -3887,8 +3917,9 @@
       }
       if (!S.uid || e.metaKey || e.ctrlKey || overlayOpen()) return;
       var t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-      /* 1-6 are always hotkeys, also while typing a name or description; only clip boxes and the filter take digits */
-      var digit = (e.code || '').match(match() && isRugby(match()) ? /^(?:Digit|Numpad)([1-7])$/ : /^(?:Digit|Numpad)([1-6])$/);
+      /* hotkey numbers work also while typing a name or description; only clip boxes and the filter take digits */
+      var digit = (e.code || '').match(/^(?:Digit|Numpad)([1-9])$/);
+      if (digit && match() && Number(digit[1]) > Number(stopKey())) digit = null;  /* no hotkey on this number: type it */
       /* Description takes digits once a name is in (the AP is clearly writing a log line); Name never does */
       var takesDigits = t && (t === $('search') || t === $('evs') || (t.classList && t.classList.contains('evs')) || (t === whatInp && whoInp.value.trim() !== ''));
       if (digit && match() && settings().useHk && !e.shiftKey && (e.altKey || !takesDigits)) { e.preventDefault(); runHotkey(digit[1]); return; }

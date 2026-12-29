@@ -641,6 +641,19 @@ body.dragsub .pp.sbd{opacity:.4}
 .hkrow input{height:44px;font-size:14px;min-width:0;flex:1;padding:0 10px}
 .hkrow kbd{width:34px;height:44px;font-size:14px;border-radius:8px}
 .hkuse{display:flex}
+.hkf{position:relative;flex:1;min-width:0;display:flex}.hkrow .hkf input{width:100%;padding-right:46px}
+.hkx{position:absolute;right:2px;top:2px;width:40px;height:40px;border:0;background:none;border-radius:6px;font-size:20px;color:var(--muted);cursor:pointer}.hkx:hover{background:var(--raise2);color:var(--text)}
+.hkadd{width:100%;height:44px;margin-top:16px}
+.ssec.locked{opacity:.45;pointer-events:none}
+/* clock keys keep one small size; the AP's own share the rest */
+.hk .hkb.clk{flex:0 0 118px;white-space:normal;line-height:1.15;text-align:left}.hk .hkb.last{margin-left:auto}
+/* iPad, or five or more of their own: number on top, name underneath, so the name gets the whole width */
+#hotbar.many{gap:5px;padding-left:10px;padding-right:10px}
+#hotbar.many .hkb{flex:1 1 0;min-width:0;flex-direction:column;justify-content:flex-start;gap:2px;height:60px;padding:4px 3px;font-size:12px;letter-spacing:-.01em;line-height:1.12;text-align:center;white-space:normal}
+#hotbar.many .hkb kbd{align-self:flex-start;width:18px;height:18px;font-size:11px}
+#hotbar.many .hkb span{margin:auto 0;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#hotbar.many .hkb.clk{flex:0 0 84px}
+.touch #hotbar.many{gap:4px;padding-left:8px;padding-right:8px}.touch #hotbar.many .hkb{font-size:11px}.touch #hotbar.many .hkb.clk{flex-basis:66px}
 .acct{flex:1;min-width:0;height:44px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--raise);color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 
@@ -893,8 +906,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798581756"></script>
-<script src="logic.js?v=1798581756"></script>
-<script src="app.js?v=1798581756"></script>
+<script src="config.js?v=1798581841"></script>
+<script src="logic.js?v=1798581841"></script>
+<script src="app.js?v=1798581841"></script>
 </body>
 </html>
