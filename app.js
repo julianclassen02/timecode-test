@@ -69,8 +69,8 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 317;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
-  var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
+  var APP_VERSION = 318;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
   function ck() { return 'ml:' + S.uid; }
@@ -2807,7 +2807,7 @@
     if (!full || !Array.prototype.some.call(files || [], function (f) { return f && /^image\//.test(f.type); })) { readPanel(m, files, ti); return; }
     files = Array.prototype.slice.call(files);
     openModal('Replace ' + (ti ? m.away : m.home) + '\u2019s lineup?', sb ? h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: sb === 1 ? 'The substitution you made will be removed.' : 'The ' + sb + ' substitutions you made will be removed.' })) : h('span'),
-      [h('button', { class: 'btn', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Replace', onclick: function () { closeModal(); toast('Reading lineup\u2026'); readPanel(m, files, ti); } })]);
+      [h('button', { class: 'btn', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Replace', onclick: function () { closeModal(); readPanel(m, files, ti); } })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   function readPanel(m, files, ti) {
@@ -2845,7 +2845,7 @@
       var box = $(id); box.textContent = ''; wirePanelDrop(box, ti);
       if (!m) { box.appendChild(h('div', { class: 'ghost' }, h('span', { class: 'dot t' + ti }), h('span', { text: ti ? 'Away lineup' : 'Home lineup' }))); return; }
       var team = t[ti];
-      if (ui.loading[m.id] && !team.players.length) { box.appendChild(h('div', { class: 'ghost loading' }, h('span', { class: 'spin' }), h('span', { text: 'Formatting lineup\u2026' }), h('span', { class: 'gsub', text: 'This should only take a few seconds' }))); return; }
+      if (ui.loading[m.id] && (!team.players.length || ui.redo[m.id] === ti)) { box.appendChild(h('div', { class: 'ghost loading' }, h('span', { class: 'spin' }), h('span', { text: 'Formatting lineup\u2026' }), h('span', { class: 'gsub', text: 'This should only take a few seconds' }))); return; }
       /* the same file picker serves an empty side and Replace lineup */
       var fid = 'pf' + ti, pf = h('input', { type: 'file', id: fid, accept: 'image/*', multiple: true, hidden: true });
       pf.addEventListener('change', function () { panelShots(m, Array.prototype.slice.call(pf.files), ti); pf.value = ''; });
@@ -3762,12 +3762,13 @@
   }
   /* Reads in the background; the lineup panels show a loading state until it lands. src: {shots} or {parsed} or {promiseOf: fn returning parsed}. */
   async function loadLineups(m, getParsed, nameMode, cleanup, side) {
-    ui.loading[m.id] = true; if (S.matchId === m.id) renderSides();
+    ui.loading[m.id] = true; if (side != null) ui.redo[m.id] = side;  /* that side shows the loading screen, even over an old lineup */
+    if (S.matchId === m.id) renderSides();
     try {
       var lu = lineupsFromParsed(await getParsed(), sportOf(m));
       if (!lu) toast('No players found'); else applyLineups(m, lu, nameMode, side);
     } catch (e) { toast(readErrorText(e)); }
-    delete ui.loading[m.id]; if (cleanup) cleanup();
+    delete ui.loading[m.id]; delete ui.redo[m.id]; if (cleanup) cleanup();
     if (S.matchId === m.id) renderAll();
   }
   /* Parsed reader output to the stored shape: [{name, formation, players:[{number,name,starter,position}]}] x2, or null if no players. */
