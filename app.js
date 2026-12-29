@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 322;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 323;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -859,7 +859,7 @@
   function scansLeft(a) { a = a || readUsageCache(); return !a || a.scans_limit == null || a.scans_used == null || Date.parse(a.resets) < Date.now() ? null : Math.max(0, a.scans_limit - a.scans_used); }
   function noSessions() {
     if (credits()) { openPlans('No sessions left this month'); return; }
-    var a = readUsageCache() || {}; openModal('No sessions left this month', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'You have used your ' + (a.limit || '') + ' sessions. They reset ' + resetIn(a.resets) + '. Refer a colleague and you both get ' + REF_BONUS + ' more.' })), [h('button', { class: 'btn', text: 'Close', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Refer a colleague', onclick: function () { closeModal(); openSettings(); openRefer(); } })]);
+    var a = readUsageCache() || {}; openModal('No sessions left this month', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'You have used your ' + (a.limit || '') + ' sessions. They reset ' + resetIn(a.resets) + '. Refer a colleague and you both get ' + REF_BONUS + ' more.' })), [h('button', { class: 'btn', text: 'Close', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Earn free sessions', onclick: function () { closeModal(); openSettings(); openRefer(); } })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   function planOf(id) { return PLANS.filter(function (p) { return p.id === id; })[0] || PLANS[0]; }
@@ -969,7 +969,7 @@
   function refUrl() { return location.origin + location.pathname.replace(/index\.html$/, '') + '#ref=' + refInfo.code; }
   function openRefer() {
     var bad = false, uid = S.uid; if (refInfo && refInfo.uid !== uid) refInfo = null;
-    sPage('refer', 'Refer a colleague', function () {
+    sPage('refer', 'Earn free sessions', function () {
       var i = refInfo, share = TOUCH && navigator.share, n = (i || {}).bonus || REF_BONUS, cap = (i || {}).cap || REF_CAP;
       return [h('div', { class: 'refb' }, h('b', { text: 'Earn free sessions for each referral' }), h('p', { text: 'Send your link to a colleague. Once they have signed up and logged their first match, you both get ' + n + ' free sessions.' })),
         h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', disabled: !i, text: i ? (share ? 'Share link' : 'Copy link') : bad ? 'No connection' : 'Loading\u2026', onclick: async function () {
@@ -3624,7 +3624,7 @@
     return [
       sSect('Account', sRow('user', 'Account', (S.profile && S.profile.display_name) || '', openAccount),
         !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
-        sRow('gift', 'Refer a colleague', '', openRefer),
+        sRow('gift', 'Earn free sessions', '', openRefer),
         sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : sportGroups().length ? String(sportGroups().length) : '', openGroups)),
       sSect('App', !rugbyOn() ? null : sRow(settings().sport, 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', function () { openSport(); }), sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
         PHONE ? null : sRow('ball', 'Match defaults', own('def', settings().sport).comp || '', openDefaults)),
