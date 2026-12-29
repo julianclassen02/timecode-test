@@ -498,6 +498,7 @@
   }
 
   var api = {
+    START_LABEL: START_LABEL,
     positionsOf: positionsOf, posForNumber: posForNumber, startersOf: startersOf, RUGBY_NAMES: RUGBY_NAMES, pointsOf: pointsOf,
     isGoal: isGoal, scoreOf: scoreOf, scoreText: scoreText,
     toneOf: toneOf,

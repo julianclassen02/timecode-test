@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 329;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 330;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3010,7 +3010,7 @@
         h('kbd', { text: n }), h('span', { text: label }));
     }
     var peek = peekLabels(m), start = clockKey('start'), end = clockKey('end');
-    bar.appendChild(key('1', start ? start.label : peek.start || 'Match over', 'clk' + (start ? ' go' : ''), !start));
+    bar.appendChild(key('1', start ? start.label : peek.start || (canEnd(m) ? 'Match over' : L.START_LABEL[L.currentPeriodKey(m.periods || {})] || 'Match over'), 'clk' + (start ? ' go' : ''), !start));
     var last = stopKey();
     eventKeys().forEach(function (k) { bar.appendChild(key(k[0], k[2])); });
     if (!end && canEnd(m)) bar.appendChild(key(last, ui.endArmed ? 'Confirm end' : 'End session', 'clk last endsess' + (ui.endArmed ? ' armed' : '')));
