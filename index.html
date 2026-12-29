@@ -51,6 +51,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 input,select,textarea{background:var(--raise);border:1px solid var(--line);border-radius:6px}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+/* every dropdown: own arrow, set in from the edge, with room kept for it */
+select{-webkit-appearance:none;appearance:none;padding-right:36px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23888884' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:11px;text-overflow:ellipsis}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 [hidden]{display:none!important}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -888,8 +890,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798551002"></script>
-<script src="logic.js?v=1798551002"></script>
-<script src="app.js?v=1798551002"></script>
+<script src="config.js?v=1798551138"></script>
+<script src="logic.js?v=1798551138"></script>
+<script src="app.js?v=1798551138"></script>
 </body>
 </html>
