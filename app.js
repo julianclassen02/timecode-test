@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 323;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 324;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -99,7 +99,7 @@
   function settings() {
     var s = (S.profile && S.profile.settings) || {};
     return {
-      theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : '',
+      theme: s.theme === 'light' || s.theme === 'dark' || s.theme === 'auto' ? s.theme : '',
       sport: s.sport === 'rugby' && rugbyOn() ? 'rugby' : 'football',  /* for new matches, and which groups and past matches are shown; each match and group keeps its own */
       hk: (s.hk && typeof s.hk === 'object') ? s.hk : {}, hkR: (s.hkR && typeof s.hkR === 'object') ? s.hkR : {},  /* R: the same for rugby */
       hotkeys: !!s.hotkeys,
@@ -121,10 +121,13 @@
   function ownKey(k, sport) { return sport === 'rugby' ? k + 'R' : k; }  /* hotkey names and match defaults are kept per sport */
   function own(k, sport) { return settings()[ownKey(k, sport || sportOf(match()))]; }
   function setOwn(k, v, sport) { var o = {}; o[ownKey(k, sport || sportOf(match()))] = v; setSettings(o); }
-  /* No saved choice = follow the device (light or dark). Choosing in Settings pins it. */
-  function sysTheme() { return 'light'; }  /* the default until someone picks dark */
-  function effTheme() { var t = S.profile && S.profile.settings && S.profile.settings.theme; return t === 'light' || t === 'dark' ? t : sysTheme(); }
-  function applyTheme(t) {
+  /* Light until someone picks otherwise; Auto follows the device. */
+  var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  function themeChoice() { var t = S.profile && S.profile.settings && S.profile.settings.theme; return t === 'dark' || t === 'auto' ? t : 'light'; }
+  function themeOf(c) { return c === 'auto' ? (darkQuery.matches ? 'dark' : 'light') : c; }
+  function effTheme() { return themeOf(themeChoice()); }
+  function applyTheme(choice) {
+    var t = themeOf(choice);
     var tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = t === 'light' ? '#f6f6f5' : '#191919';
     if (t === 'light') document.documentElement.setAttribute('data-theme', 'light'); else document.documentElement.removeAttribute('data-theme');
   }
@@ -162,9 +165,11 @@
   function chooseTheme(t) { try { localStorage.setItem('ml:theme', t); } catch (e) {} applyTheme(t); }
   function syncTheme() {
     var t = S.profile && S.profile.settings && S.profile.settings.theme;
-    if (t === 'light' || t === 'dark') chooseTheme(t);
-    else { try { localStorage.removeItem('ml:theme'); } catch (e) {} applyTheme(sysTheme()); }
+    if (t === 'light' || t === 'dark' || t === 'auto') chooseTheme(t);
+    else { try { localStorage.removeItem('ml:theme'); } catch (e) {} applyTheme('light'); }
   }
+  /* on Auto, change with the device there and then */
+  if (darkQuery.addEventListener) darkQuery.addEventListener('change', function () { if (themeChoice() === 'auto') applyTheme('auto'); });
   function setSettings(patch) {
     var s = Object.assign(settings(), patch);
     S.profile.settings = s;
@@ -3607,7 +3612,7 @@
 
   function openSettings() {
     var sc = $('settingsScrim'); sStack = []; $('settings').textContent = ''; sc.classList.remove('gone'); sc.hidden = false;
-    sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, invites.length, effTheme(), settings().useHk, settings().sport, own('def', settings().sport).comp, S.profile && S.profile.display_name]); } });
+    sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, invites.length, themeChoice(), effTheme(), settings().useHk, settings().sport, own('def', settings().sport).comp, S.profile && S.profile.display_name]); } });
     fetchUsage(); loadDoc('terms'); loadDoc('privacy');
   }
   function closeSettings() {
@@ -3626,7 +3631,7 @@
         !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
         sRow('gift', 'Earn free sessions', '', openRefer),
         sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : sportGroups().length ? String(sportGroups().length) : '', openGroups)),
-      sSect('App', !rugbyOn() ? null : sRow(settings().sport, 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', function () { openSport(); }), sRow('theme', 'Appearance', effTheme() === 'dark' ? 'Dark' : 'Light', openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
+      sSect('App', !rugbyOn() ? null : sRow(settings().sport, 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', function () { openSport(); }), sRow('theme', 'Appearance', { light: 'Light', dark: 'Dark', auto: 'Auto' }[themeChoice()], openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
         PHONE ? null : sRow('ball', 'Match defaults', own('def', settings().sport).comp || '', openDefaults)),
       sSect('Help', sRow('help', 'How to use Timecode', '', function () { openTutorial(false, true); }), sRow('fb', 'Feedback', '', openFeedback), sRow('mail', 'Contact support', '', 'mailto:support@timecodelog.com')),
       sSect('About', sRow('doc', 'Terms of Service', '', function () { openDoc('terms'); }), sRow('lock', 'Privacy Policy', '', function () { openDoc('privacy'); })),
@@ -3662,10 +3667,10 @@
   }
   function openLook() {
     sPage('look', 'Appearance', function () {
-      return [sSect.apply(null, [''].concat([['light', 'Light'], ['dark', 'Dark']].map(function (o) {
-        var on = effTheme() === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ theme: o[0] }); chooseTheme(o[0]); sRedraw(); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
+      return [sSect.apply(null, [''].concat([['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']].map(function (o) {
+        var on = themeChoice() === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ theme: o[0] }); chooseTheme(o[0]); sRedraw(); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
       })))];
-    }, { sig: effTheme });
+    }, { sig: function () { return themeChoice() + effTheme(); } });
   }
   function openKeys() {
     var m = match(), locked = !!(m && !m.ended_at && m.periods && L.currentPeriodKey(m.periods)), sp = sportOf(m), names = eventDefaults(sp);
