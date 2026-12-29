@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 321;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 322;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -849,8 +849,8 @@
   /* The server sends `credits` ({plan, left, limit, unlimited, resets, scans, scans_left, share, own, price, ends, cancelling, next_plan, refund_until}) only to accounts that plans are
      switched on for, so everything here stays hidden for everyone else. The server checks every limit again. */
   var PLANS = [  /* every plan lists all it offers, in the same order */
-    { id: 'free', name: 'Free', price: 0, n: '3', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you'], not: 'Paper log scans' },
-    { id: 'basic', name: 'Basic', price: 19, n: '10', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you'], not: 'Paper log scans' },
+    { id: 'free', name: 'Free', price: 0, n: '3', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you'], not: ['Paper log scans'] },
+    { id: 'basic', name: 'Basic', price: 19, n: '10', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you'], not: ['Share logs and create groups', 'Paper log scans'] },
     { id: 'pro', name: 'Pro', price: 39, n: '25', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you', 'Share logs and create groups', '10 paper log scans a month'] },
     { id: 'team', name: 'Team', price: 249, from: true, n: 'Unlimited', has: ['Live logging and lineup import', 'PDF and CSV export', 'View logs shared with you', 'Share logs and create groups', 'Unlimited paper log scans', '5 people, \u00a345 for each extra', 'Pay by invoice'] }];
   function credits() { return (readUsageCache() || {}).credits || null; }
@@ -891,7 +891,7 @@
       grid.appendChild(h('section', { class: 'plan' + (on ? ' on' : ''), 'aria-label': p.name },
         h('h3', { text: p.name }), h('div', { class: 'pprice' }, p.from ? h('span', { text: 'from' }) : null, h('b', { text: '\u00a3' + p.price }), p.price ? h('span', { text: 'a year' }) : null),
         h('div', { class: 'pnum' }, h('b', { text: p.n }), p.id === 'team' ? ' sessions' : ' sessions a month'),
-        (function () { var ul = h('ul'); p.has.forEach(function (t) { ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); if (p.not) ul.appendChild(h('li', { class: 'pno' }, h('span', { class: 'ptick', role: 'img', 'aria-label': 'Not included:', text: '\u00d7' }), h('span', { text: p.not }))); return ul; })(), foot));
+        (function () { var ul = h('ul'); p.has.forEach(function (t) { ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); (p.not || []).forEach(function (t) { ul.appendChild(h('li', { class: 'pno' }, h('span', { class: 'ptick', role: 'img', 'aria-label': 'Not included:', text: '\u00d7' }), h('span', { text: t }))); }); return ul; })(), foot));
     });
     openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: soon ? 'Planned prices, billed yearly. Timecode is free for now.' : 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''), 'plans');
     if (to) { var box = grid.closest('.sb') || grid.parentNode, el = grid.querySelector('[aria-label="' + planOf(to).name + '"]'); box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; }
