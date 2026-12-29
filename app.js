@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 310;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 311;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2096,11 +2096,8 @@
     if (comp.stamp && comp.stamp.tc != null) comp.stamp.tc = shiftTc(comp.stamp.tc, by);
     saveMatch(m); writeCache(); renderAll();
   }
-  function syncIcon() {
-    var e = h('span', { class: 'synic', 'aria-hidden': 'true' });
-    e.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4L3 10"/><path d="M3 4v6h6"/><path d="M4 13a8 8 0 0 0 14.3 4l2.7-3"/><path d="M21 20v-6h-6"/></svg>';
-    return e;
-  }
+  /* shown under the timecode on hover */
+  function syncHint() { return h('span', { class: 'synhint', 'aria-hidden': 'true', text: 'Click to sync manually' }); }
   /* The box holds a full minute EVS is about to reach; Sync is pressed as EVS gets there. */
   function openSync() {
     if (PHONE) return; if (notesOpen()) closeNotes();
@@ -2119,7 +2116,7 @@
         h('button', { class: 'btn primary', type: 'submit', text: 'Sync', onpointerdown: function () { pressed = Date.now(); } })),
       /* live only when synced by hand */
       h('div', { class: 'sylap' }, h('button', { type: 'button', disabled: !offset(), onclick: function () { applySync(halfDay(-((m && m.tc_offset_min) || 0) * 60), !!fix && fix.checked, true); } },
-        h('span', { text: 'Reset to ' + (TOUCH ? 'iPad' : 'laptop') + '\u2019s time:' }), h('b', { id: 'syLap' }))),
+        h('span', { text: 'Reset to ' + (TOUCH ? 'iPad' : 'laptop') + ' timecode:' }), h('b', { id: 'syLap' }))),
       fix ? h('label', { class: 'gadm' }, fix, h('span', { text: 'Also correct the ' + (rows === 1 ? 'row' : rows + ' rows') + ' already logged' })) : null);
     openModal('Sync timecode', body);
     $('modal').classList.add('symodal'); $('modal').style.width = 'min(356px,calc(100% - 32px))'; tickSync(); ready(inp, true);
@@ -3010,7 +3007,7 @@
     hs.textContent = '';
     hs.appendChild(h('div', { class: 'hbar' },
       h('span', { class: 'hname' }, (S.profile && S.profile.display_name) || '', (readUsageCache() || {}).admin ? h('span', { class: 'hadm', text: ' \u00b7 admin' }) : null),
-      h('button', { class: 'tcw', type: 'button', 'aria-label': 'Sync timecode', title: 'Sync timecode', onclick: openSync }, h('span', { class: 'hclock', id: 'homeTc' }), syncIcon()),
+      h('button', { class: 'tcw', type: 'button', 'aria-label': 'Sync timecode', onclick: openSync }, h('span', { class: 'hclock', id: 'homeTc' }), syncHint()),
       h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), !TOUCH || !rugbyOn() ? null : h('button', { class: 'iconbtn', id: 'sportBtn', 'aria-label': 'Sport: ' + sportName(settings().sport), title: sportName(settings().sport), onclick: function () { openSettings(); openSport(true); } }, sIcon(settings().sport)), h('button', { class: 'iconbtn' + (invites.length ? ' dotted' : ''), id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
     var wrap = h('div', { class: 'hwrap' });
     wrap.appendChild(h('button', { class: 'newcard', onclick: openNewMatch },
@@ -3791,7 +3788,7 @@
     if (PHONE) document.querySelectorAll('#auth .brand').forEach(function (b) { b.setAttribute('role', 'button'); b.setAttribute('aria-label', 'Open full-screen timecode'); b.tabIndex = 0; b.addEventListener('click', openBigTc); });
     /* test site only: which version this is, readable without signing in */
     if (document.documentElement.classList.contains('testsite')) document.body.dataset.test = 'Test: version ' + (APP_VERSION / 10).toFixed(1);
-    $('tcSync').appendChild(syncIcon()); $('tcSync').addEventListener('click', openSync);
+    $('tcSync').appendChild(syncHint()); $('tcSync').addEventListener('click', openSync);
     $('authForm').addEventListener('submit', submitAuth);
     $('aForgot').addEventListener('click', function () { authMove(1, function () { authMode = 'forgot'; $('authErr').textContent = ''; renderAuth(); }); ready($('aEmail')); });
     /* press and hold the eye to see the password; letting go hides it again */
