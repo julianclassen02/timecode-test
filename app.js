@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 309;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 310;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2119,7 +2119,7 @@
         h('button', { class: 'btn primary', type: 'submit', text: 'Sync', onpointerdown: function () { pressed = Date.now(); } })),
       /* live only when synced by hand */
       h('div', { class: 'sylap' }, h('button', { type: 'button', disabled: !offset(), onclick: function () { applySync(halfDay(-((m && m.tc_offset_min) || 0) * 60), !!fix && fix.checked, true); } },
-        h('span', { text: 'Reset to ' + (TOUCH ? 'iPad' : 'laptop') + '\u2019s time:' }), ' ', h('b', { id: 'syLap' }))),
+        h('span', { text: 'Reset to ' + (TOUCH ? 'iPad' : 'laptop') + '\u2019s time:' }), h('b', { id: 'syLap' }))),
       fix ? h('label', { class: 'gadm' }, fix, h('span', { text: 'Also correct the ' + (rows === 1 ? 'row' : rows + ' rows') + ' already logged' })) : null);
     openModal('Sync timecode', body);
     $('modal').classList.add('symodal'); $('modal').style.width = 'min(356px,calc(100% - 32px))'; tickSync(); ready(inp, true);
