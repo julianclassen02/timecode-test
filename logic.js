@@ -117,6 +117,20 @@
     return { tc: tc, period: key, minLabel: mi.label, minVal: mi.value };
   }
 
+  /* Where a corrected timecode falls: the period it belongs to and its minute. ends: {period: timecode it ended}.
+     null when there is no kick off to count from, so the row keeps what it has. */
+  function placeTc(periods, ends, tc, sport) {
+    periods = periods || {};
+    if (!periods.h1 || periods.h1.ko == null || tc == null) return null;
+    function since(t) { return (((tc - t) % 86400) + 129600) % 86400 - 43200; }  /* either side of midnight */
+    var key = null;
+    PERIODS.forEach(function (p) { if (periods[p.key] && periods[p.key].ko != null && since(periods[p.key].ko) > -1) key = p.key; });
+    if (!key) return { period: null, minLabel: sport === RUGBY ? '' : '-', minVal: null };
+    if (key === 'p' || (ends[key] != null && since(ends[key]) >= 1)) return { period: key, minLabel: BREAK[key], minVal: null };
+    var mi = minuteInfo(key, tc, periods[key].ko, sport);
+    return { period: key, minLabel: mi.label, minVal: mi.value };
+  }
+
   /* The one thing the AP can do next with the clock.
      opts: {et: bool, pens: bool} from the competition. */
   function nextStep(periods, opts) {
@@ -487,7 +501,7 @@
     positionsOf: positionsOf, posForNumber: posForNumber, startersOf: startersOf, RUGBY_NAMES: RUGBY_NAMES, pointsOf: pointsOf,
     isGoal: isGoal, scoreOf: scoreOf, scoreText: scoreText,
     toneOf: toneOf,
-    POSITIONS: POSITIONS, BREAK: BREAK, todTC: todTC, nextStep: nextStep, undoStep: undoStep, statusLabel: statusLabel,
+    POSITIONS: POSITIONS, BREAK: BREAK, placeTc: placeTc, todTC: todTC, nextStep: nextStep, undoStep: undoStep, statusLabel: statusLabel,
     assignPositions: assignPositions, categoryOf: categoryOf, layout: layout,
     FPS: FPS, PERIODS: PERIODS, norm: norm, fmtTC: fmtTC, parseTC: parseTC, periodDef: periodDef,
     minuteInfo: minuteInfo, currentPeriodKey: currentPeriodKey, tcAt: tcAt, stampAt: stampAt,

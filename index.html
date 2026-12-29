@@ -409,6 +409,9 @@ body.dragsub .pp.sbd{opacity:.4}
 .ined{width:100%;min-width:0;height:32px;padding:0 8px;margin-left:-9px;background:none;border:1px solid transparent;border-radius:6px;color:var(--text);font:inherit;font-size:15px;text-overflow:ellipsis}
 .ined:hover{border-color:var(--line)}
 .ined:focus{background:var(--raise);border-color:var(--accent);outline:0}
+/* after a team dot the box starts clear of it */
+.who .dot+.ined{margin-left:-2px;padding-left:7px}
+.lr .ined.tcin{margin-left:-5px;width:calc(100% + 5px);padding:0 4px;font:inherit;color:inherit;text-overflow:clip}.lr .ined.tcin:focus{color:var(--text)}
 .sumdesc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @keyframes sswap{0%{opacity:.25;transform:translateY(3px)}100%{opacity:1;transform:none}}
 .sbox.swap .search{animation:sswap .22s ease-out}
@@ -890,8 +893,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798552127"></script>
-<script src="logic.js?v=1798552127"></script>
-<script src="app.js?v=1798552127"></script>
+<script src="config.js?v=1798552645"></script>
+<script src="logic.js?v=1798552645"></script>
+<script src="app.js?v=1798552645"></script>
 </body>
 </html>

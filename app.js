@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 318;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 319;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2450,7 +2450,7 @@
       });
       evs.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Escape') evs.blur(); });
       box.appendChild(h('div', { class: 'lr' + (ui.flash === r.id ? ' new' : '') },
-        h('div', { class: 'c-tc' + (r.tc == null ? ' none' : ''), text: tcShort(r.tc) }),
+        liveTc(r),
         h('div', { class: 'c-min', text: r.min_label }),
         whoCell,
         descCell(r),
@@ -2481,6 +2481,37 @@
     inp.addEventListener('blur', function () { var v = inp.value.trim(); if (v !== orig) { orig = v; onSave(v); } else inp.value = orig; });
     return inp;
   }
+  /* A logged timecode: click to correct it. The minute follows; a corrected kick off also moves the minutes of its half. */
+  function tcCell(r, save) {
+    if (r.tc == null && r.kind === 'marker') return h('div', { class: 'c-tc none', text: tcShort(r.tc) });
+    var shown = r.tc == null ? '' : tcShort(r.tc), inp = inlineEdit(shown, 'Timecode', function (v) {
+      var d = v.replace(/\D/g, ''); if (d.length === 4) d += '00';
+      var tc = d.length >= 5 && d.length <= 8 ? L.parseTC(d) : null;
+      if (tc == null) { toast('Enter a timecode like 17:12:05'); inp.value = shown; renderAll(); return; }
+      save(tc);
+    });
+    inp.classList.add('tcin'); inp.setAttribute('inputmode', 'numeric'); inp.setAttribute('maxlength', '11');
+    return h('div', { class: 'c-tc' }, inp);
+  }
+  /* Sets a row's timecode and works its minute out again. Returns the rows that changed. */
+  function retime(m, events, r, tc) {
+    var sp = sportOf(m), ps = m.periods || {}, ends = {}, out = [r];
+    var koKey = r.kind === 'marker' && r.period && ps[r.period] && r.min_label !== L.BREAK[r.period] ? r.period : null;
+    if (r.period === 'p' && r.kind === 'marker') koKey = 'p';
+    r.tc = tc;
+    events.forEach(function (e) { if (e.kind === 'marker' && e.period && e.period !== 'p' && e.min_label === L.BREAK[e.period]) ends[e.period] = e.tc; });
+    function set(e, at) { e.period = at.period; e.min_label = at.minLabel; e.min_val = at.minVal; }
+    if (koKey) {  /* a kick off: that half now counts from here */
+      var was = ps[koKey].ko; ps[koKey].ko = tc;
+      if (was != null && koKey !== 'p') events.forEach(function (e) {
+        if (e.period !== koKey || e.tc == null || e.min_label === L.BREAK[koKey]) return;
+        var mi = L.minuteInfo(koKey, e.tc, tc, sp); e.min_label = mi.label; e.min_val = mi.value; if (e !== r) out.push(e);
+      });
+    } else if (r.kind !== 'marker') {
+      var at = L.placeTc(ps, ends, tc, sp); if (at) set(r, at);
+    }
+    return out;
+  }
   function descCell(r) {
     return h('div', { class: 'desc' }, inlineEdit(r.what, 'Description', function (v) {
       r.what = v; delete r.tone;
@@ -2496,10 +2527,18 @@
   function markerRow(r) {
     var isEnd = r.min_label === L.BREAK[r.period] && r.period !== 'p';
     return h('div', { class: 'lr marker' + (isEnd ? ' end' : '') + (ui.flash === r.id ? ' new' : '') },
-      h('div', { class: 'c-tc', text: tcShort(r.tc) }),
+      liveTc(r),
       h('div', { class: 'c-min', text: isEnd ? '' : r.min_label }),
       h('div', { class: 'mlabel', text: r.what }),
       evsInput(r), h('span'));
+  }
+  function liveTc(r) {
+    return tcCell(r, function (tc) {
+      var m = match(); if (!m) return;
+      retime(m, S.events, r, tc).forEach(function (e) { queue('events', 'up', e.id, e); });
+      if (r.kind === 'marker') saveMatch(m);
+      writeCache(); renderAll();
+    });
   }
   function toneOfRow(r) { return r.tone || L.toneOf(r.what, sportOf(match())); }
   function toneBtn(r) {
@@ -2802,12 +2841,14 @@
   }
   /* Lineup screenshots dropped on (or chosen from) a side panel are read and fill the pitch and bench. */
   /* ti: the side the screenshot was dropped on. A side that already has players is only replaced after a yes. */
+  function kickedOff(m) { return !!(m && L.currentPeriodKey(m.periods || {})); }
   function panelShots(m, files, ti) {
     var lu = (m && m.lineups && m.lineups[ti]) || {}, full = (lu.players || []).length, sb = (lu.subs || []).length;
+    if (full && kickedOff(m)) return;
     if (!full || !Array.prototype.some.call(files || [], function (f) { return f && /^image\//.test(f.type); })) { readPanel(m, files, ti); return; }
     files = Array.prototype.slice.call(files);
     openModal('Replace ' + (ti ? m.away : m.home) + '\u2019s lineup?', sb ? h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: sb === 1 ? 'The substitution you made will be removed.' : 'The ' + sb + ' substitutions you made will be removed.' })) : h('span'),
-      [h('button', { class: 'btn', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Replace', onclick: function () { closeModal(); readPanel(m, files, ti); } })]);
+      [h('button', { class: 'btn', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Replace', onclick: function () { closeModal(); if (!kickedOff(m)) readPanel(m, files, ti); } })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   function readPanel(m, files, ti) {
@@ -2819,7 +2860,7 @@
   }
   function wirePanelDrop(box, ti) {
     if (box._drop) return; box._drop = true;
-    box.addEventListener('dragover', function (e) { if (!match() || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') < 0) return; e.preventDefault(); box.classList.add('dropping'); });
+    box.addEventListener('dragover', function (e) { var m = match(), side = m && m.lineups && m.lineups[ti]; if (!m || (side && (side.players || []).length && kickedOff(m)) || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') < 0) return; e.preventDefault(); box.classList.add('dropping'); });
     box.addEventListener('dragleave', function (e) { if (!box.contains(e.relatedTarget)) box.classList.remove('dropping'); });
     box.addEventListener('drop', function (e) { if (!match()) return; e.preventDefault(); box.classList.remove('dropping'); panelShots(match(), e.dataTransfer.files, ti); });
   }
@@ -2888,6 +2929,8 @@
       }
       list('Starting, no position', starters.filter(function (p) { return placedSet.indexOf(p) < 0; }), true);
       list('Bench', bench);
+      /* once the match has kicked off the lineup stays: players can only be added */
+      if (kickedOff(m)) { box.appendChild(h('div', { class: 'pfoot' }, addB())); return; }
       box.appendChild(h('div', { class: 'pfoot' }, addB(), h('button', { text: 'Replace lineup', onclick: function () { pf.click(); } }))); box.appendChild(pf);
     });
   }
@@ -3414,6 +3457,14 @@
       }, 0);
     }
     function putRow(r) { queue('events', 'up', r.id, r); }
+    function pastTc(r) {
+      return tcCell(r, function (tc) {
+        change(function () {
+          var m0 = S.matches.filter(function (y) { return y.id === x.id; })[0] || x;
+          retime(x, last, r, tc).forEach(putRow); m0.periods = x.periods;
+        });
+      });
+    }
     function editRow(r) {
       var clip = h('input', { class: 'evs' + (r.evs ? ' has' : ''), value: r.evs || '', 'aria-label': 'EVS clip number', inputmode: 'numeric', autocomplete: 'off' });
       clip.addEventListener('change', function () { change(function () { r.evs = clip.value.trim(); putRow(r); }); });
@@ -3422,7 +3473,7 @@
       if (r.team === 0 || r.team === 1) who.appendChild(h('span', { class: 'dot t' + r.team }));
       who.appendChild(inlineEdit(r.who, 'Name', function (v) { change(function () { var w = resolveWho(v, teams(x)); r.who = w.who; r.kind = w.kind; r.team = w.team; r.number = w.number; putRow(r); }); }));
       if (r.kind === 'team') who.appendChild(h('span', { class: 'teamtag', text: 'Team' }));
-      return h('div', { class: 'lr' }, h('div', { class: 'c-tc' + (r.tc == null ? ' none' : ''), text: tcShort(r.tc) }), h('div', { class: 'c-min', text: r.min_label }), who,
+      return h('div', { class: 'lr' }, pastTc(r), h('div', { class: 'c-min', text: r.min_label }), who,
         h('div', { class: 'desc' }, inlineEdit(r.what, 'Description', function (v) { change(function () { r.what = v; delete r.tone; putRow(r); }); })), clip,
         h('button', { class: 'del', 'aria-label': 'Delete row', title: 'Delete row', text: '\u00d7', onclick: function () {
           var i = last.indexOf(r); change(function () { last.splice(i, 1); queue('events', 'del', r.id); });
@@ -3452,7 +3503,7 @@
       events.forEach(function (r) {
         if (r.kind === 'marker') {
           var isEnd = r.min_label === L.BREAK[r.period] && r.period !== 'p';
-          body.appendChild(h('div', { class: 'lr marker' + (isEnd ? ' end' : '') }, h('div', { class: 'c-tc', text: tcShort(r.tc) }), h('div', { class: 'c-min', text: isEnd ? '' : r.min_label }), h('div', { class: 'mlabel', text: r.what }), h('span'), h('span')));
+          body.appendChild(h('div', { class: 'lr marker' + (isEnd ? ' end' : '') }, editing ? pastTc(r) : h('div', { class: 'c-tc', text: tcShort(r.tc) }), h('div', { class: 'c-min', text: isEnd ? '' : r.min_label }), h('div', { class: 'mlabel', text: r.what }), h('span'), h('span')));
           return;
         }
         if (editing) { body.appendChild(editRow(r)); return; }
