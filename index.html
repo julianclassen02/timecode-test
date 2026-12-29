@@ -113,7 +113,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 @media (orientation:portrait){.bigr{left:100%;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(90deg)}.bigt{font-size:13vh}
 @supports (height:100dvh){.bigr{width:100dvh}.bigt{font-size:13dvh}}}
 .tcw{position:relative;display:inline-flex;font-variant-numeric:tabular-nums}.tcw:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
-.hbar .tcw{margin-bottom:18px}.touch .hbar .tcw{margin-bottom:0}
+.hbar .hclock{transition:transform .16s ease}.hbar .tcw:hover .hclock,.hbar .tcw:focus-visible .hclock{transform:translateY(-9px)}.hbar .synhint{margin-top:-4px}.touch .hbar .tcw .hclock{transform:none}
 .synhint{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:5px;font:400 12px/1 var(--sans);color:var(--faint);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s}
 .tcw:hover .synhint,.tcw:focus-visible .synhint{opacity:1}.tcw:hover+.min,.tcw:focus-visible+.min{visibility:hidden}.touch .synhint{display:none}.touch .tcw:hover+.min{visibility:visible}
 .leave{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:16px;border-radius:11px;background:color-mix(in srgb,var(--bg) 72%,transparent);animation:soft .15s}.nmmodal{position:relative}.leavec{width:min(340px,100%);padding:20px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);box-shadow:0 12px 40px #0004}.leavec h3{margin:0;font-size:17px;font-weight:600}.leavec p{margin:6px 0 18px;color:var(--muted);font-size:14px;line-height:1.5}.leaveb{display:flex;justify-content:flex-end;gap:8px}
@@ -888,8 +888,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798550106"></script>
-<script src="logic.js?v=1798550106"></script>
-<script src="app.js?v=1798550106"></script>
+<script src="config.js?v=1798550419"></script>
+<script src="logic.js?v=1798550419"></script>
+<script src="app.js?v=1798550419"></script>
 </body>
 </html>
