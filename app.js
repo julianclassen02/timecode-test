@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 314;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 315;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2085,7 +2085,7 @@
   function offset() { var m = match(); return ((m && m.tc_offset_min) || 0) + tcOff / 60; }
   /* Seconds between EVS and this device's clock, set in Sync timecode. Kept on the device, because every clock is off by its own amount. */
   var tcOff = (function () { try { var v = Number(localStorage.getItem('ml:tcoff')); return isFinite(v) ? v : 0; } catch (e) { return 0; } })(), tcSeen = 0;
-  function setTcOff(v) { tcOff = v; tcSeen = Date.now() + 15000; try { if (v) localStorage.setItem('ml:tcoff', String(v)); else localStorage.removeItem('ml:tcoff'); } catch (e) { /* only for this visit */ } }
+  function setTcOff(v) { tcOff = v; tcSeen = Date.now() + 10000 /* as long as the Undo toast */; try { if (v) localStorage.setItem('ml:tcoff', String(v)); else localStorage.removeItem('ml:tcoff'); } catch (e) { /* only for this visit */ } }
   function halfDay(s) { return ((s + 43200) % 86400 + 86400) % 86400 - 43200; }
   function shiftTc(t, by) { return t == null ? t : ((t + by) % 86400 + 86400) % 86400; }
   /* Moves kick-offs with the clock, so the minutes stay right. ids: the rows whose timecodes move too; notes: also those of the match notes. */
