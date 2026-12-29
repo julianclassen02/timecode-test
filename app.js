@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 316;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 317;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2588,20 +2588,20 @@
     var on = h('button', { type: 'button', text: 'Starting', onclick: function () { side(true); } }), off = h('button', { type: 'button', text: 'Bench', onclick: function () { side(false); } });
     function side(st) { starter = st; on.setAttribute('aria-pressed', String(st)); off.setAttribute('aria-pressed', String(!st)); pos.disabled = !st; if (!st) pos.value = ''; }
     side(starter);
-    function add(more) {
+    function add() {
       var name = nm.value.trim(), n = Number(no.value) || 0;
       if (!n) { toast('Enter a number'); no.focus(); return; }
       if (!name) { toast('Enter a name'); nm.focus(); return; }
       var same = lu.players.filter(function (q) { return q.number === n; })[0]; if (same) { toast('Number ' + n + ' is already ' + same.name); no.focus(); no.select(); return; }
       lu.players.push({ number: n, name: name, starter: starter, position: starter ? pos.value : '' });
       saveMatch(m); writeCache(); renderAll();
-      if (more) addPlayer(ti, lu.players.filter(function (q) { return q.starter; }).length < L.startersOf(sportOf(m)) ? !starter : true); else { closeModal(); $('who').focus(); }
+      closeModal(); $('who').focus();
     }
-    [nm, no].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(false); } }); });
+    [nm, no].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } }); });
     openModal((ti ? m.away : m.home) + ' \u00b7 Add player', h('div', { class: 'mb pedit padd' },
       h('div', { class: 'pe-no' }, h('div', { class: 'label', text: 'Number' }), no), h('div', { class: 'pe-nm' }, h('div', { class: 'label', text: 'Name' }), nm),
       h('div', { class: 'pe-two' }, h('div', { class: 'pside', role: 'group', 'aria-label': 'Starting or bench' }, on, off), pos)),
-      [h('button', { class: 'btn', text: 'Add another', onclick: function () { add(true); } }), h('button', { class: 'btn primary', text: 'Add', onclick: function () { add(false); } })]);
+      [h('button', { class: 'btn primary', text: 'Add', onclick: add })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))'; ready(no);
   }
 
