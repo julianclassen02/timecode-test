@@ -412,7 +412,16 @@ body.dragsub .pp.sbd{opacity:.4}
 /* after a team dot the box starts clear of it */
 .who .dot+.ined{margin-left:-2px;padding-left:7px}
 .lr .ined.tcin{margin-left:-5px;width:calc(100% + 5px);padding:0 4px;font:inherit;color:inherit;text-overflow:clip}.lr .ined.tcin:focus{color:var(--text)}
-.sumdesc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sumdesc{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.gta{display:grid;flex:1;min-width:0;margin-left:-9px}
+.gta>.ined,.gta::after{box-sizing:border-box;grid-area:1/1;min-width:0;width:100%;margin:0;padding:6px 8px;border:1px solid transparent;font-family:inherit;font-size:15px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.gta>.ined{height:auto;resize:none;overflow:hidden;display:block}.gta>.ined:hover{border-color:var(--line)}.gta>.ined:focus{border-color:var(--accent)}
+.gta::after{content:attr(data-v) ' ';visibility:hidden}
+.touch .gta>.ined,.touch .gta::after{font-size:16px!important;line-height:20px}
+/* headings and rows start where the text in the boxes above does */
+html:not(.phone) .lh span:nth-child(3),html:not(.phone) .lh span:nth-child(4),html:not(.phone) .lr .who,html:not(.phone) .lr .desc,html:not(.phone) .lr .mlabel{padding-left:13px}
+html:not(.phone) .lr:not(.marker){padding-top:4px;padding-bottom:4px}
+.min.ht{color:var(--faint)}
 @keyframes sswap{0%{opacity:.25;transform:translateY(3px)}100%{opacity:1;transform:none}}
 .sbox.swap .search{animation:sswap .22s ease-out}
 .balls{position:absolute;left:calc(100% - 12px);top:-8px;display:flex;flex-direction:row;gap:0}
@@ -906,8 +915,8 @@ body.dragsub .pp.sbd{opacity:.4}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798581841"></script>
-<script src="logic.js?v=1798581841"></script>
-<script src="app.js?v=1798581841"></script>
+<script src="config.js?v=1798584978"></script>
+<script src="logic.js?v=1798584978"></script>
+<script src="app.js?v=1798584978"></script>
 </body>
 </html>

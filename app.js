@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 327;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 328;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1464,7 +1464,7 @@
         if (r.k) { list.appendChild(h('div', { class: 'lr marker' + (CLOCK[r.k][1] ? ' end' : ''), 'data-id': r.id }, tc, h('div', { class: 'c-min' }), h('div', { class: 'mlabel', text: e.what }))); return; }
         list.appendChild(h('div', { class: 'lr', 'data-id': r.id }, tc, h('div', { class: 'c-min', text: e.min_label === '-' ? '' : e.min_label }), cell('n', 'who', r.n, 'Name'), cell('d', 'desc', r.d, 'Description'), cell('c', 'cl', r.c, 'Clip number')));
       });
-      if (!PHONE) list.prepend(h('div', { class: 'lh' }, h('span', { text: 'Timecode' }), h('span', { text: 'Minute' }), h('span', { text: 'Name' }), h('span', { text: 'Description' }), h('span', { text: 'Clip' }), h('span')));
+      if (!PHONE) list.prepend(h('div', { class: 'lh' }, h('span', { text: 'Timecode' }), h('span', { text: 'Min' }), h('span', { text: 'Name' }), h('span', { text: 'Description' }), h('span', { text: 'Clip' }), h('span')));
       list.scrollTop = at;
     }
     function shut() { var p = list.querySelector('.scpop'); if (p) p.remove(); if (cur) cur.classList.remove('on'); cur = null; body.classList.remove('typing'); }
@@ -2153,8 +2153,16 @@
     $('tcNow').textContent = live || Date.now() < tcSeen ? L.fmtTC(st.tc) : L.fmtTC(st.tc).slice(0, 5); tickSync();
     $('tcNow').className = live ? 'tc' : 'tc idle';
     /* before kick-off (also with no match open) it reads 0' so the line is never empty */
-    $('minNow').textContent = st.minVal != null ? st.minLabel : (!st.period && !isRugby(m) ? "0'" : '');
+    var ht = m && !m.ended_at && st.period === 'h1' && st.minVal == null ? htSince() : '';  /* half time: how long since it was pressed */
+    $('minNow').textContent = ht || (st.minVal != null ? st.minLabel : (!st.period && !isRugby(m) ? "0'" : ''));
+    $('minNow').classList.toggle('ht', !!ht);
     renderStamp();
+  }
+  function htSince() {
+    var e = S.events.filter(function (r) { return r.kind === 'marker' && r.period === 'h1' && r.min_label === L.BREAK.h1; })[0];
+    if (!e) return '';
+    var t = Math.max(0, Math.floor((Date.now() - Date.parse(e.created_at)) / 1000));
+    return 'HT: ' + String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
   }
   function canEnd(m) {
     var p = (m && m.periods) || {}, cur = L.currentPeriodKey(p);
@@ -2436,7 +2444,7 @@
     var box = $('log'); box.textContent = '';
     if (!match()) return;
     var rows = visible();
-    box.appendChild(h('div', { class: 'lh' }, h('span', { text: 'Timecode' }), h('span', { text: 'Minute' }), h('span', { text: 'Name' }), h('span', { text: 'Description' }), h('span', { class: 'r', text: 'Clip' }), h('span')));
+    box.appendChild(h('div', { class: 'lh' }, h('span', { text: 'Timecode' }), h('span', { text: 'Min' }), h('span', { text: 'Name' }), h('span', { text: 'Description' }), h('span', { class: 'r', text: 'Clip' }), h('span')));
     if (!S.events.length) { box.appendChild(h('div', { class: 'blank' }, h('div', null, h('div', { class: 'blank1', text: 'Nothing logged yet' }), h('div', { class: 'blank2', text: settings().useHk && !TOUCH ? 'Press 1 to log kick off' : (TOUCH ? 'Tap' : 'Click') + ' Kick off when the match starts' })))); return; }
     if (!rows.length) { box.appendChild(h('div', { class: 'blank', text: 'No rows match' })); return; }
     rows.forEach(function (r) {
@@ -2479,16 +2487,21 @@
     s.h = Math.max(0, s.h + o[0]); s.a = Math.max(0, s.a + o[1]); s.o = o; return s;
   }
   function scoreOf(events, m) { var sp = sportOf(m); return L.scoreOf(events, goalKeys(sp), sp); }
-  function inlineEdit(value, label, onSave) {
-    var inp = h('input', { class: 'ined', value: value || '', 'aria-label': label, autocomplete: 'off', spellcheck: 'false', title: 'Click to edit' });
+  function inlineEdit(value, label, onSave, wrap) {
+    var inp = h(wrap ? 'textarea' : 'input', { class: 'ined', 'aria-label': label, autocomplete: 'off', spellcheck: 'false', title: 'Click to edit', rows: wrap ? '1' : null });
     var orig = value || '';
+    inp.value = orig;
     inp.addEventListener('keydown', function (e) {
       e.stopPropagation();
       if (e.key === 'Enter') { e.preventDefault(); inp.blur(); }
       else if (e.key === 'Escape') { e.preventDefault(); inp.value = orig; inp.blur(); }
     });
-    inp.addEventListener('blur', function () { var v = inp.value.trim(); if (v !== orig) { orig = v; onSave(v); } else inp.value = orig; });
-    return inp;
+    inp.addEventListener('blur', function () { var v = inp.value.replace(/\s*[\r\n]+\s*/g, ' ').trim(); if (v !== orig) { orig = v; onSave(v); } else inp.value = orig; size(); });
+    if (!wrap) { var size = function () {}; return inp; }
+    /* a long one runs on to the next line: a hidden copy of the text gives the box its height */
+    var box = h('div', { class: 'gta' }, inp); size = function () { box.setAttribute('data-v', inp.value); };
+    inp.addEventListener('input', size); size();
+    return box;
   }
   /* A logged timecode: click to correct it. The minute follows; a corrected kick off also moves the minutes of its half. */
   function tcCell(r, save) {
@@ -2525,7 +2538,7 @@
     return h('div', { class: 'desc' }, inlineEdit(r.what, 'Description', function (v) {
       r.what = v; delete r.tone;
       queue('events', 'up', r.id, r); writeCache(); renderAll();
-    }));
+    }, true));
   }
   function evsInput(r) {
     var evs = h('input', { class: 'evs' + (r.evs ? ' has' : ''), value: r.evs, placeholder: '', 'aria-label': 'EVS clip number', inputmode: 'numeric', autocomplete: 'off' });
@@ -3499,7 +3512,7 @@
       who.appendChild(inlineEdit(r.who, 'Name', function (v) { change(function () { var w = resolveWho(v, teams(x)); r.who = w.who; r.kind = w.kind; r.team = w.team; r.number = w.number; putRow(r); }); }));
       if (r.kind === 'team') who.appendChild(h('span', { class: 'teamtag', text: 'Team' }));
       return h('div', { class: 'lr' }, pastTc(r), h('div', { class: 'c-min', text: r.min_label }), who,
-        h('div', { class: 'desc' }, inlineEdit(r.what, 'Description', function (v) { change(function () { r.what = v; delete r.tone; putRow(r); }); })), clip,
+        h('div', { class: 'desc' }, inlineEdit(r.what, 'Description', function (v) { change(function () { r.what = v; delete r.tone; putRow(r); }); }, true)), clip,
         h('button', { class: 'del', 'aria-label': 'Delete row', title: 'Delete row', text: '\u00d7', onclick: function () {
           var i = last.indexOf(r); change(function () { last.splice(i, 1); queue('events', 'del', r.id); });
           toast('Row deleted', 'Undo', function () { change(function () { last.splice(Math.min(i, last.length), 0, r); putRow(r); }); });
@@ -3524,7 +3537,7 @@
         nts.forEach(function (r) { nb.appendChild(h('div', { class: 'sumnr' }, h('span', { class: 'ntc', text: r.tc != null ? tcShort(r.tc) : '' }), h('span', { class: 'nmin', text: r.min || '' }), h('span', { text: r.t }))); });
       }
       if (!events.length) { body.appendChild(h('div', { class: 'blank', text: 'Nothing was logged in this match' })); if (nb) body.appendChild(nb); return; }
-      body.appendChild(h('div', { class: 'lh' }, h('span', { text: 'Timecode' }), h('span', { text: 'Minute' }), h('span', { text: 'Name' }), h('span', { text: 'Description' }), h('span', { text: 'Clip' }), h('span')));
+      body.appendChild(h('div', { class: 'lh' }, h('span', { text: 'Timecode' }), h('span', { text: 'Min' }), h('span', { text: 'Name' }), h('span', { text: 'Description' }), h('span', { text: 'Clip' }), h('span')));
       events.forEach(function (r) {
         if (r.kind === 'marker') {
           var isEnd = r.min_label === L.BREAK[r.period] && r.period !== 'p';
