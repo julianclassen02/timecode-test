@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 330;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 331;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3004,7 +3004,6 @@
     $('endBtn').hidden = !m || !!m.ended_at; $('notesBtn').hidden = !m || !!m.ended_at;
     bar.classList.toggle('nokeys', !settings().useHk);
     if (bar.hidden) return;
-    bar.classList.toggle('many', TOUCH || eventKeys().length > 4);  /* stacked: iPad is too narrow for number and name side by side */
     function key(n, label, cls, disabled) {
       return h('button', { class: 'hkb' + (cls ? ' ' + cls : ''), 'data-key': n, disabled: !!disabled, title: 'Key ' + n, onclick: function () { runHotkey(n); } },
         h('kbd', { text: n }), h('span', { text: label }));
@@ -3015,7 +3014,21 @@
     eventKeys().forEach(function (k) { bar.appendChild(key(k[0], k[2])); });
     if (!end && canEnd(m)) bar.appendChild(key(last, ui.endArmed ? 'Confirm end' : 'End session', 'clk last endsess' + (ui.endArmed ? ' armed' : '')));
     else bar.appendChild(key(last, end ? end.label : peek.end || 'Half time', 'clk last' + (end ? ' stop' : ''), !end));
+    fitHotbar();
   }
+  /* The largest text that fits: number beside the name for as long as there is room, then above it. */
+  function fitHotbar() {
+    var bar = $('hotbar'); if (bar.hidden || !bar.clientWidth) return;
+    var steps = [['', 15], ['many', 15], ['many', 14], ['many', 13], ['many', 12], ['many', 11]];
+    bar.classList.add('fitting');  /* leaves room for the longer End session label, so the size stays put at full time */
+    steps.some(function (x) {
+      bar.classList.toggle('many', !!x[0]); bar.style.setProperty('--hf', x[1] + 'px');
+      return bar.lastChild.getBoundingClientRect().right <= bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight) + 1 && ![].some.call(bar.querySelectorAll('.hkb span'), function (t) { return t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1; });
+    });
+    bar.classList.remove('fitting');
+  }
+  window.addEventListener('resize', function () { fitHotbar(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitHotbar(); });
   function runHotkey(n) {
     if (!match()) return;
     var b = document.querySelector('.hkb[data-key="' + n + '"]');

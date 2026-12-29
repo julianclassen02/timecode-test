@@ -656,14 +656,19 @@ html:not(.phone) .lr:not(.marker){padding-top:4px;padding-bottom:4px}
 .hkadd{width:100%;height:44px;margin-top:16px}
 .ssec.locked{opacity:.45;pointer-events:none}
 /* clock keys keep one small size; the AP's own share the rest */
-.hk .hkb{flex:1 1 0;min-width:max-content}.hk .hkb.clk{flex:0 0 auto;min-width:118px}.hk .hkb.last{margin-left:auto}
-/* iPad, or five or more of their own: number on top, name underneath, so the name gets the whole width */
-#hotbar.many{gap:5px;padding-left:10px;padding-right:10px}
-#hotbar.many .hkb{flex:1 1 0;min-width:min-content;flex-direction:column;justify-content:flex-start;gap:2px;height:60px;padding:4px 3px;font-size:12px;letter-spacing:-.01em;line-height:1.12;text-align:center;white-space:normal}
-#hotbar.many .hkb kbd{align-self:flex-start;width:18px;height:18px;font-size:11px}
-#hotbar.many .hkb span{margin:auto 0;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-#hotbar.many .hkb.clk{flex:0 0 auto;min-width:84px;white-space:nowrap;padding:4px 6px}
-.touch #hotbar.many{gap:4px;padding-left:8px;padding-right:8px}.touch #hotbar.many .hkb{font-size:11px}.touch #hotbar.many .hkb.clk{min-width:66px}
+#hotbar .hkb{flex:1 1 0;min-width:max-content;height:40px;gap:10px;padding:0 10px 0 6px;font-size:var(--hf,15px);letter-spacing:0;line-height:1.15;white-space:nowrap;text-align:left}
+#hotbar .hkb kbd{width:26px;height:26px;font-size:13px}
+#hotbar .hkb.clk{flex:0 0 auto;min-width:118px}#hotbar .hkb.last{margin-left:auto}
+.touch #hotbar .hkb{height:44px}
+#hotbar.nokeys .hkb{padding:0 12px}
+/* no room side by side: number on top, name underneath */
+#hotbar.many{gap:6px;padding-left:10px;padding-right:10px}
+#hotbar.many .hkb{min-width:min-content;flex-direction:column;justify-content:flex-start;gap:0;height:70px;padding:5px 6px 4px;text-align:center;white-space:normal}
+#hotbar.many .hkb kbd{align-self:flex-start;width:20px;height:20px;font-size:12px}
+#hotbar.many .hkb span{margin:auto 0;padding-bottom:3px;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#hotbar.many .hkb.clk{min-width:64px;white-space:nowrap;padding-left:8px;padding-right:8px}
+.touch #hotbar.many{gap:5px;padding-left:8px;padding-right:8px}.touch #hotbar.many .hkb.clk{padding-left:6px;padding-right:6px}
+#hotbar.fitting{padding-right:40px!important}
 .acct{flex:1;min-width:0;height:44px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--raise);color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 
@@ -916,8 +921,8 @@ html:not(.phone) .lr:not(.marker){padding-top:4px;padding-bottom:4px}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798586471"></script>
-<script src="logic.js?v=1798586471"></script>
-<script src="app.js?v=1798586471"></script>
+<script src="config.js?v=1798587511"></script>
+<script src="logic.js?v=1798587511"></script>
+<script src="app.js?v=1798587511"></script>
 </body>
 </html>
