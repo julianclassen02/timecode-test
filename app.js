@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 320;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 321;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2110,7 +2110,7 @@
       e.preventDefault(); var now = pressed && Date.now() - pressed < 2000 ? pressed : Date.now(), t = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(inp.value);
       if (!t) { toast('Enter hours and minutes, like 17:12'); inp.focus(); return; }
       applySync(halfDay(t[1] * 3600 + t[2] * 60 - L.todTC(now, (m && m.tc_offset_min) || 0)), !!fix && fix.checked);
-    } }, h('p', { text: 'Type a time that EVS is about to reach. Press Sync the moment EVS shows it.' }),
+    } }, h('p', { text: 'Type a time that your EVS is about to reach. Press Sync the moment EVS shows it.' }),
       h('div', { class: 'syrow' }, h('label', { class: 'sybox' }, inp, h('i', { text: ':00:00' })),
         /* timed from the press, not the release */
         h('button', { class: 'btn primary', type: 'submit', text: 'Sync', onpointerdown: function () { pressed = Date.now(); } })),
