@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 334;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 335;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -972,13 +972,15 @@
   /* The server keeps the rules: new accounts only, one bonus per person, up to 5 friends, and only once the friend has really logged a match. */
   var REF_BONUS = 3, REF_CAP = 5, refInfo = null;
   function refUrl() { return location.origin + location.pathname.replace(/index\.html$/, '') + '#ref=' + refInfo.code; }
+  /* The link is part of the text, because some apps drop the text when a link is sent along separately. */
+  function refText(n, full) { return (full ? 'Try Timecode for logging matches:' : 'Try Timecode for logging matches. Sign up with my link and log your first match, and we both get ' + n + ' free logging sessions:') + '\n' + refUrl(); }
   function openRefer() {
     var bad = false, uid = S.uid; if (refInfo && refInfo.uid !== uid) refInfo = null;
     sPage('refer', 'Earn free sessions', function () {
       var i = refInfo, share = TOUCH && navigator.share, n = (i || {}).bonus || REF_BONUS, cap = (i || {}).cap || REF_CAP;
       return [h('div', { class: 'refb' }, h('b', { text: 'Earn free sessions for each referral' }), h('p', { text: 'Send your link to a colleague. Once they have signed up and logged their first match, you both get ' + n + ' free sessions.' })),
         h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', disabled: !i, text: i ? (share ? 'Share link' : 'Copy link') : bad ? 'No connection' : 'Loading\u2026', onclick: async function () {
-          if (share) { try { await navigator.share({ title: 'Timecode', text: 'Log matches by timecode with Timecode', url: refUrl() }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+          if (share) { try { await navigator.share({ text: refText(n, i.done >= cap) }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
           try { await navigator.clipboard.writeText(refUrl()); toast('Link copied'); } catch (e) { toast('Could not copy the link'); }
         } })),
         !i ? null : sSect('Your referrals', sRow('groups', 'Remaining referrals', String(Math.max(0, cap - i.done))), sRow('gift', 'Free sessions left', String(i.left)), i.mine === 'waiting' ? sRow('info', 'Log your first match', '+' + n) : null),
