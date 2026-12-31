@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 337;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 338;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -984,7 +984,7 @@
           try { await navigator.clipboard.writeText(refUrl()); toast('Link copied'); } catch (e) { toast('Could not copy the link'); }
         } })),
         !i ? null : sSect('Your referrals', sRow('groups', 'Remaining referrals', String(Math.max(0, cap - i.done))), sRow('gift', 'Free sessions left', String(i.left)), i.mine === 'waiting' ? sRow('info', 'Log your first match', '+' + n) : null),
-        h('p', { class: 'refp', text: 'New accounts only, up to ' + cap + ' referrals. A match counts with 10 entries and at least 20 minutes of logging. Sessions earned through referrals never expire.' })];
+        h('p', { class: 'refp', text: 'New accounts only, up to ' + cap + ' referrals. A match counts with 10 entries and at least 20 minutes of logging. Free sessions earned through referrals never expire.' })];
     }, { sig: function () { return JSON.stringify(refInfo) + bad; } });
     groupCall('my_referral').then(function (r) { if (S.uid !== uid) return; if (r.ok && r.data && r.data.code) refInfo = Object.assign({ uid: uid }, r.data); else bad = !refInfo; sRedraw(); });
   }
