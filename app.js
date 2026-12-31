@@ -70,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 346;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 347;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1642,7 +1642,10 @@
   function openNewGroup() {
     if (!grpNew || grpNew.id) grpNew = { name: '', typed: '', mails: [], all: false, id: null, link: '' };
     var d = grpNew, busy = null; d.sport = settings().sport;
-    var spb = h('div', { class: 'pside gsport', role: 'group', 'aria-label': 'Sport' }); ['football', 'rugby'].forEach(function (k) { spb.appendChild(h('button', { type: 'button', 'data-s': k, 'aria-pressed': String(d.sport === k), onclick: function () { d.sport = k; spb.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-s') === k)); }); } }, h('span', { text: sportName(k) }))); });
+    var spb = h('div', { class: 'pside gsport', role: 'group', 'aria-label': 'Sport' }), off = [];
+    ['football', 'rugby'].forEach(function (k) { spb.appendChild(h('button', { type: 'button', 'data-s': k, onclick: function () { d.sport = k; drawSport();
+    } }, h('span', { text: sportName(k) }))); });
+    function drawSport() { spb.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-s') === d.sport)); b.disabled = !!d.id; }); }
     var nm = nameRow(d.name, async function (n) { if (!await renameGroup(d.id, n)) return false; d.name = n; return true; }), inp = nm.inp;
     nm.btn.textContent = 'Create'; nm.btn.setAttribute('aria-label', 'Create group'); nm.btn.classList.add('primary'); nm.first = async function () { if (await make() && setHas('newgroup')) ready(mail); };
     var chips = h('div', { class: 'gchips' }), me = S.email.toLowerCase();
@@ -1655,7 +1658,7 @@
     async function getLink() { var t = await groupCall('group_link', { gid: d.id, make: true }); if (t.ok && t.data) d.link = t.data; }
     function draw() {
       var named = !!d.name.trim(); if (!d.id) { nm.btn.disabled = !named || !!busy; inp.readOnly = !!busy; }
-      spb.querySelectorAll('button').forEach(function (b) { b.disabled = !!d.id; });
+      drawSport(); off.forEach(function (x) { x.classList.toggle('goff', !d.id); x.inert = !d.id; });  /* inviting and admins open up after Create */
       url.value = d.link ? linkUrl(d.link).replace(/^https?:\/\//, '') : ''; url.disabled = !d.link; mail.disabled = lb.disabled = !d.id;
       chips.textContent = ''; chips.hidden = !d.mails.length;
       d.mails.forEach(function (e) { chips.appendChild(h('span', { class: 'gchip' }, h('span', { text: e }), h('button', { 'aria-label': 'Cancel invite to ' + e, title: 'Cancel invite', text: '\u00d7', onclick: async function (ev) {
@@ -1694,9 +1697,8 @@
       box.disabled = true; var r = await groupCall('set_group_admins', { gid: d.id, everyone: v }); box.disabled = false;
       if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; } d.all = v; fetchGroups();
     });
-    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', nm), rugbyOn() ? gsec('Sport', '', spb) : null,
-      gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, line, url, lb, chips)),
-      adm]; });
+    off = [gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, line, url, lb, chips)), adm]; draw();
+    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', nm), rugbyOn() ? gsec('Sport', '', spb) : null].concat(off); });
     ready(inp);
   }
   /* After a change the page is drawn again, unless it has been left in the meantime. */
