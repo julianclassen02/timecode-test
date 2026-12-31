@@ -70,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 351;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 352;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3724,7 +3724,10 @@
           if (!adding) return; adding = false; var v = inp.value.trim(); if (v) save(list.concat({ n: v, r: null }));
           setTimeout(sRedraw, 0);
         });
-        return h('div', { class: 'hkrow' }, h('kbd', { text: String(i + 2) }), h('div', { class: 'hkf' }, inp,
+        var full = h('span', { class: 'hkmax', role: 'status' });
+        function most() { var o = document.activeElement === inp && inp.value.length >= 12; full.textContent = o ? 'Max 12 characters' : ''; inp.classList.toggle('full', o); }
+        ['input', 'focus', 'blur'].forEach(function (k) { inp.addEventListener(k, most); });
+        return h('div', { class: 'hkrow' }, h('kbd', { text: String(i + 2) }), h('div', { class: 'hkf' }, inp, full,
           h('button', { class: 'hkx', type: 'button', 'aria-label': 'Remove hotkey ' + (i + 2), text: '\u00d7', disabled: locked, onmousedown: function (e) { e.preventDefault(); }, onclick: function () {
             if (x) { list.splice(i, 1); save(list); } else adding = false;
             sRedraw();
