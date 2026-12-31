@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 341;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 342;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1588,11 +1588,31 @@
   function gsec(title, cls) { var x = h('div', { class: 'grpsec' + (cls ? ' ' + cls : '') }, h('div', { class: 'label', text: title })); for (var i = 2; i < arguments.length; i++) if (arguments[i]) x.appendChild(arguments[i]); return x; }
   function adminBox(on, change) { return h('label', { class: 'gadm' }, h('input', { type: 'checkbox', class: 'switch', checked: on, onchange: function (e) { change(e.target.checked, e.target); } }), 'Make everyone an admin'); }
   function linkUrl(t) { return location.origin + location.pathname.replace(/index\.html$/, '') + '#group=' + t; }
-  async function copyLink(t, said) { try { await navigator.clipboard.writeText(linkUrl(t)); toast(said || 'Link copied'); } catch (e) { toast('Press Copy to copy the link'); } }
-  function linkBtn(go) { return h('button', { class: 'btn', text: 'Invite link', title: 'Create an invite link', onclick: function (e) { go(e.currentTarget); } }); }
+  async function copyLink(t, said) { try { await navigator.clipboard.writeText(linkUrl(t)); toast(said || 'Link copied'); } catch (e) { toast('Press Invite link to copy it'); } }
+  /* The same rows on Create new group and on a group's own page: a box with its button to the right. */
+  function nameRow(name, save, locked) {  /* save(new name) returns true when it is stored */
+    var inp = h('input', { class: 'gname', placeholder: 'Group name', maxlength: '40', 'aria-label': 'Group name', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', value: name }), on = false;
+    var b = h('button', { class: 'btn', text: 'Edit', 'aria-label': 'Edit group name', onclick: function () { if (on) store(); else { set(true); inp.focus(); inp.select(); } } });
+    function set(o) { on = o; inp.readOnly = !o; inp.classList.toggle('set', !o); b.textContent = o ? 'Save' : 'Edit'; b.setAttribute('aria-label', (o ? 'Save' : 'Edit') + ' group name'); b.disabled = false; }
+    async function store() {
+      var n = inp.value.replace(/\s+/g, ' ').trim(); if (b.disabled) return; if (!n || n === name) { inp.value = name; set(false); return; }
+      b.disabled = true; if (await save(n)) { name = inp.value = n; set(false); } else b.disabled = false;
+    }
+    inp.addEventListener('keydown', function (e) {
+      if (!on) return; if (e.key === 'Enter') { e.preventDefault(); store(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); inp.value = name; set(false); inp.blur(); }
+    });
+    var el = h('div', { class: 'ginv' }, inp, b); el.inp = inp; el.btn = b; el.lock = function (n) { name = inp.value = n; set(false); }; if (name && locked) set(false); return el;
+  }
+  async function renameGroup(id, n) {
+    var r = await groupCall('rename_group', { gid: id, gname: n }); if (!r.ok) { toast('Could not rename the group. Check your connection.'); return false; }
+    toast('Group renamed'); fetchGroups(); return true;
+  }
+  function linkBox() { var u = h('input', { class: 'gurl', readonly: true, 'aria-label': 'Invite link', placeholder: linkUrl('\u2026').replace(/^https?:\/\//, ''), onclick: function () { u.select(); } }); return u; }
+  function linkBtn(go) { return h('button', { class: 'btn primary', text: 'Invite link', title: 'Copy the invite link', onclick: function (e) { go(e.currentTarget); } }); }
+  function adminSet(on, change) { return h('div', { class: 'gadmin' }, adminBox(on, change), h('p', { class: 'gnote', text: 'Admins can invite new users to the group. Only you can remove users and delete the group.' })); }
   var GROUP_MAX = 50;
   function emailLine(word, done, max) {
-    var mail = h('input', { type: 'email', placeholder: max ? 'Add email address (max ' + max + ' users)' : 'Email address', 'aria-label': 'Email address', autocomplete: 'off', spellcheck: 'false' });
+    var mail = h('input', { type: 'email', placeholder: max ? 'By email address' : 'Email address', 'aria-label': 'Email address', autocomplete: 'off', spellcheck: 'false' });
     var ok = function () { return /^\S+@\S+\.\S+$/.test(mail.value.trim()); }, b = h('button', { class: 'btn', text: word, disabled: true, onclick: function () { done(mail.value.trim().toLowerCase(), b); } });
     mail.addEventListener('input', function () { b.disabled = !ok(); });
     mail.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (!b.disabled) done(mail.value.trim().toLowerCase(), b); } });
@@ -1622,19 +1642,18 @@
     if (!grpNew || grpNew.id) grpNew = { name: '', typed: '', mails: [], all: false, id: null, link: '' };
     var d = grpNew, busy = null; d.sport = settings().sport;
     var spb = h('div', { class: 'pside gsport', role: 'group', 'aria-label': 'Sport' }); ['football', 'rugby'].forEach(function (k) { spb.appendChild(h('button', { type: 'button', 'data-s': k, 'aria-pressed': String(d.sport === k), onclick: function () { d.sport = k; spb.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-s') === k)); }); } }, h('span', { text: sportName(k) }))); });
-    var inp = h('input', { class: 'gname', placeholder: 'Group name', maxlength: '40', 'aria-label': 'Group name', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', value: d.name });
+    var nm = nameRow(d.name, async function (n) { if (!await renameGroup(d.id, n)) return false; d.name = n; return true; }), inp = nm.inp;
     var chips = h('div', { class: 'gchips' }), me = S.email.toLowerCase();
-    var line = emailLine('Add', add), mail = line.firstChild; mail.placeholder = 'By email address';
-    var url = h('input', { class: 'gurl', readonly: true, 'aria-label': 'Invite link', placeholder: linkUrl('\u2026').replace(/^https?:\/\//, ''), onclick: function () { url.select(); } });
-    var lb = h('button', { class: 'btn primary', text: 'Invite link', title: 'Copy the invite link', onclick: async function () {
+    var line = emailLine('Add', add, GROUP_MAX), mail = line.firstChild;
+    var url = linkBox(), lb = linkBtn(async function () {
       if (!await make()) return;
       if (!d.link) { lb.disabled = true; await getLink(); draw(); }
       if (!d.link) { toast('Could not make the link. Check your connection.'); return; }
-      try { await navigator.clipboard.writeText(linkUrl(d.link)); toast('Link copied'); } catch (e) { toast('Press Invite link to copy it'); }
-    } });
+      copyLink(d.link);
+    });
     async function getLink() { var t = await groupCall('group_link', { gid: d.id, make: true }); if (t.ok && t.data) d.link = t.data; }
     function draw() {
-      var named = !!d.name.trim(); inp.readOnly = !!d.id; inp.classList.toggle('set', !!d.id);
+      var named = !!d.name.trim(); if (!d.id) { nm.btn.disabled = true; inp.readOnly = !!busy; }
       spb.querySelectorAll('button').forEach(function (b) { b.disabled = !!d.id; });
       url.value = d.link ? linkUrl(d.link).replace(/^https?:\/\//, '') : ''; url.disabled = !d.link; lb.disabled = !named;
       chips.textContent = ''; chips.hidden = !d.mails.length;
@@ -1654,8 +1673,8 @@
       if (noShare()) return false;
       var name = d.name.replace(/\s+/g, ' ').trim(); inp.readOnly = true; lb.disabled = true;
       var r = await groupCall('create_group', { gname: name, everyone_admin: d.all, mails: [], gsport: d.sport });
-      if (!r.ok) { draw(); toast(/too_many/.test(r.why) ? 'You have reached 20 groups' : 'Could not create the group. Check your connection.'); return false; }
-      d.id = r.data; d.name = inp.value = name; var sw = goSport(d); await getLink(); draw(); toast(name + ' created' + sw); await fetchGroups(); return true;
+      if (!r.ok) { busy = null; draw(); toast(/too_many/.test(r.why) ? 'You have reached 20 groups' : 'Could not create the group. Check your connection.'); return false; }
+      d.id = r.data; d.name = name; nm.lock(name); var sw = goSport(d); await getLink(); draw(); toast(name + ' created' + sw); await fetchGroups(); return true;
     }
     async function add(to, b) {
       if (to === me) { toast('You are in the group already'); return; }
@@ -1665,18 +1684,18 @@
       if (!r.ok) { b.disabled = false; toast(/bad_email/.test(r.why) ? 'Check the email address' : /full/.test(r.why) ? 'This group is full' : 'Could not send the invite. Check your connection.'); return; }
       d.mails.push(to); d.typed = ''; line.clear(); draw(); toast('Invited ' + to); mailInvites(d.id); fetchGroups();
     }
-    inp.addEventListener('input', function () { d.name = inp.value; draw(); });
+    inp.addEventListener('input', function () { if (d.id) return; d.name = inp.value; draw(); });
     inp.addEventListener('keydown', async function (e) { if (e.key !== 'Enter') return; e.preventDefault(); if (d.id || !d.name.trim()) return; if (TOUCH) inp.blur(); if (await make() && setHas('newgroup')) ready(mail); });
     mail.value = d.typed; mail.dispatchEvent(new Event('input')); mail.addEventListener('input', function () { d.typed = mail.value; });
     draw();
-    var adm = adminBox(d.all, async function (v, box) {
+    var adm = adminSet(d.all, async function (v, box) {
       if (busy) await busy; if (!d.id) { d.all = v; return; }
       box.disabled = true; var r = await groupCall('set_group_admins', { gid: d.id, everyone: v }); box.disabled = false;
       if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; } d.all = v; fetchGroups();
     });
-    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', inp), rugbyOn() ? gsec('Sport', '', spb) : null,
+    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', nm), rugbyOn() ? gsec('Sport', '', spb) : null,
       gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, line, url, lb, chips)),
-      h('div', { class: 'gadmin' }, adm, h('p', { class: 'gnote', text: 'Admins can invite and remove users. Only you can delete the group.' }))]; });
+      adm]; });
     ready(inp);
   }
   /* After a change the page is drawn again, unless it has been left in the meantime. */
@@ -1705,28 +1724,29 @@
   }
   function openGroup(id) {
     var g = groupById(id); if (!g) { openGroups(); return; }
-    var line = emailLine('Invite', async function (to, b) {
+    var line = emailLine('Add', async function (to, b) {
       b.disabled = true; var r = await groupCall('invite_to_group', { gid: id, mail: to });
       if (!r.ok) { b.disabled = false; toast(/already_member/.test(r.why) ? 'They are already in this group' : /bad_email/.test(r.why) ? 'Check the email address' : /full/.test(r.why) ? 'This group is full' : /not_admin/.test(r.why) ? 'You are no longer an admin of this group' : 'Could not send the invite. Check your connection.'); return; }
       mailInvites(id); await fetchGroups(); regroup(id); toast('Invited ' + to); var again = win().querySelector('input[type=email]'); ready(again);
     }, GROUP_MAX);
-    line.appendChild(linkBtn(async function (b) {
+    var lb = linkBtn(async function (b) {
       if (g.link) { copyLink(g.link); return; }
       b.disabled = true; var r = await groupCall('group_link', { gid: id, make: true }); b.disabled = false;
       if (!r.ok) { toast('Could not make the link. Check your connection.'); return; }
       await fetchGroups(); regroup(id); copyLink(r.data);
-    }));
-    var lnk = g.admin && g.link ? h('div', { class: 'glink' }, h('span', { text: linkUrl(g.link).replace(/^https?:\/\//, '') }), h('button', { class: 'btn sm', text: 'Copy', onclick: function () { copyLink(g.link); } }), h('button', { class: 'gx', 'aria-label': 'Turn off link', title: 'Turn off link', text: '\u00d7', onclick: async function (e) {
+    });
+    var url = linkBox(); if (g.link) url.value = linkUrl(g.link).replace(/^https?:\/\//, ''); else url.disabled = true;
+    var ubox = h('div', { class: 'gub' + (g.link ? ' on' : '') }, url, g.link ? h('button', { class: 'hkx', type: 'button', 'aria-label': 'Turn off link', title: 'Turn off link', text: '\u00d7', onclick: async function (e) {
       e.currentTarget.disabled = true; var r = await groupCall('group_link', { gid: id, make: false }); if (!r.ok) { toast('Could not turn it off. Check your connection.'); regroup(id); return; }
       await fetchGroups(); regroup(id); toast('Link turned off');
-    } })) : null;
+    } }) : null);
     var mem = h('div', { class: 'glist' });
     g.members.forEach(function (u) {
       var row = h('div', { class: 'grow' });
       function plain() {
         row.textContent = ''; row.appendChild(h('span', { class: 'gn', text: u.name + (u.me ? ' (you)' : '') }));
         if (u.owner || g.all_admin) row.appendChild(h('span', { class: 'gc', text: u.owner ? 'Owner' : 'Admin' }));
-        if (g.admin && !u.owner && !u.me) row.appendChild(h('button', { class: 'btn sm quiet', text: 'Remove', onclick: ask }));
+        if (g.owner && !u.owner && !u.me) row.appendChild(h('button', { class: 'btn sm quiet', text: 'Remove', onclick: ask }));
       }
       function ask() {
         row.textContent = ''; row.appendChild(h('span', { class: 'gn', text: 'Remove ' + u.name + '?' }));
@@ -1743,13 +1763,14 @@
         await fetchGroups(); regroup(id);
       } })));
     });
-    var people = [g.admin ? gsec('Invite people', '', line, lnk) : null,
-      g.owner ? adminBox(g.all_admin, async function (v, box) {
+    var people = [g.owner ? gsec('Group name', '', nameRow(g.name, async function (n) { if (!await renameGroup(id, n)) return false; await fetchGroups(); regroup(id); return true; }, true)) : null,
+      g.admin ? gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, line, ubox, lb)) : null,
+      g.owner ? adminSet(g.all_admin, async function (v, box) {
         box.disabled = true; var r = await groupCall('set_group_admins', { gid: id, everyone: v }); box.disabled = false;
         if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; }
         await fetchGroups(); regroup(id);
       }) : null], list = gsec(g.members.length + (g.members.length === 1 ? ' member' : ' members') + ' (max ' + GROUP_MAX + ')', 'fill', mem);
-    if (setOpen()) { sPage('g:' + id, g.name, function () { return [list].concat(people, sSect('', dropRow(g))); }); return; }
+    if (setOpen()) { sPage('g:' + id, g.name, function () { return people.concat(list, sSect('', dropRow(g))); }); return; }
     groupModal(g.name, people.concat(list),
       [h('button', { class: 'btn backb', text: 'Back', onclick: function () { var b = grpBack; grpBack = null; if (b) b(); else openGroups(); } }), h('button', { class: 'btn primary', text: 'Done', onclick: closeModal })]);
   }
@@ -1831,7 +1852,7 @@
       var name = inp.value.replace(/\s+/g, ' ').trim(); if (!name || mk.disabled) return; mk.disabled = true;
       var r = await groupCall('create_group', { gname: name, everyone_admin: false, mails: [], gsport: sportOf(x) });
       if (!r.ok) { mk.disabled = false; toast(/too_many/.test(r.why) ? 'You have reached 20 groups' : 'Could not create the group. Check your connection.'); return; }
-      x.group_ids = (x.group_ids || []).concat(r.data); saveMatch(x); await fetchGroups(); refresh();
+      x.group_ids = (x.group_ids || []).concat(r.data); saveMatch(x); await groupCall('group_link', { gid: r.data, make: true }); await fetchGroups(); refresh();
       toast(name + ' created with this log in it'); if (here()) { grpBack = function () { openShare(x); }; openGroup(r.data); }
     }
     var line = emailLine('Share', async function (to, b) {
