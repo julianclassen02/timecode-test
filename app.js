@@ -70,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 348;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 349;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -521,7 +521,7 @@
       return;
     }
     if (S.uid === session.user.id) return;
-    S.uid = session.user.id; S.email = session.user.email || ''; homeTab = 'mine'; grpQ = ''; grpLogs = {}; groups = readGroups(); invites = []; sentTo = {}; grpBack = null;
+    S.uid = session.user.id; S.email = session.user.email || ''; homeTab = 'mine'; grpQ = ''; grpLogs = {}; groups = readGroups(); sentTo = {}; grpBack = null;
     if (!$('auth').hidden) fadeIn($('app'), 250); $('auth').hidden = true; $('app').hidden = false;
     loadOutbox();
     var c = readCache();
@@ -539,7 +539,7 @@
     if (match()) beat(); else fetchIdle();
     S.metaLink = !settings().tut && session.user.user_metadata && session.user.user_metadata.join_token || '';
     try { if (S.metaLink && localStorage.getItem('ml:joined') === S.metaLink) S.metaLink = ''; } catch (e) {}
-    await fetchGroups(); await checkLink(); await fetchInvites(); await fetchShared();
+    await fetchGroups(); await checkLink(); await fetchShared();
     if (S.uid === session.user.id && !settings().tut && !match() && !PHONE) { if ($('modalScrim').hidden) openTutorial(true); else tutAfter = true; }  /* an invite comes first */
   }
 
@@ -1518,7 +1518,7 @@
   /* ================= groups ================= */
   /* A group sees the finished logs its members share with it. Other people's logs come from the group_* functions on the
      server, never from the matches table, and are read-only. */
-  var groups = [], invites = [], sentTo = {}, homeTab = 'mine', grpQ = '', grpLogs = {};
+  var groups = [], sentTo = {}, homeTab = 'mine', grpQ = '', grpLogs = {};
   function readGroups() { try { var g = JSON.parse(localStorage.getItem('ml:groups:' + S.uid)); return Array.isArray(g) ? g : []; } catch (e) { return []; } }
   /* A group belongs to one sport. Only the groups and logs of the sport chosen in Settings are shown. */
   function sportGroups(sp) { sp = sp || settings().sport; return groups.filter(function (g) { return sportOf(g) === sp; }); }
@@ -1621,21 +1621,15 @@
     el.take = function () { return ok() ? mail.value.trim().toLowerCase() : ''; }; el.clear = function () { mail.value = ''; b.disabled = true; mail.focus(); };
     return el;
   }
-  /* In Settings: your groups and open invites; a new group and each group have their own page. */
+  /* In Settings: your groups; a new group and each group have their own page. */
   var grpNew = null, grpBack = null;
   function openGroups() {
     grpBack = null; if (!setOpen()) openSettings();
-    async function answer(v, yes, btn) { btn.disabled = true; if (!await answerInvite(v, yes)) btn.disabled = false; }
     sPage('groups', 'Groups', function () {
-      var inv = invites.map(function (v) {
-        var join = h('button', { class: 'btn sm primary', text: 'Join', onclick: function () { answer(v, true, join); } });
-        return h('div', { class: 'srow' }, sIcon('groups'), h('span', { class: 'st', text: v.name }), h('span', { class: 'sv', text: 'from ' + v.by + (sportOf(v) === settings().sport ? '' : ' \u00b7 ' + sportName(sportOf(v))) }), join, h('button', { class: 'gx', 'aria-label': 'Remove invite to ' + v.name, title: 'Remove invite', text: '\u00d7', onclick: function (e) { answer(v, false, e.currentTarget); } }));
-      });
       var gs = sportGroups();
-      return [inv.length ? sSect.apply(null, [inv.length === 1 ? 'Invite' : 'Invites'].concat(inv)) : null,
-        sSect.apply(null, ['Your groups'].concat(gs.length ? gs.map(function (g) { return sRow('groups', g.name, g.members.length + (g.members.length === 1 ? ' member' : ' members'), function () { openGroup(g.id); }); }) : [h('div', { class: 'srow gnone', text: 'No groups yet' })])),
+      return [sSect.apply(null, ['Your groups'].concat(gs.length ? gs.map(function (g) { return sRow('groups', g.name, g.members.length + (g.members.length === 1 ? ' member' : ' members'), function () { openGroup(g.id); }); }) : [h('div', { class: 'srow gnone', text: 'No groups yet' })])),
         sSect('', sRow('plus', 'Create new group', '', function () { if (!noShare('Create groups with Pro')) openNewGroup(); }))];
-    }, { sig: function () { return JSON.stringify([groups, invites, settings().sport]); } });
+    }, { sig: function () { return JSON.stringify([groups, settings().sport]); } });
     fetchGroups();
   }
   /* Create, next to the name, makes the group and its invite link and then turns into Edit. Inviting opens up once the group exists. */
@@ -1738,12 +1732,6 @@
       }
       plain(); mem.appendChild(row);
     });
-    (g.invited || []).forEach(function (e) {
-      mem.appendChild(h('div', { class: 'grow' }, h('span', { class: 'gn gi2', text: e }), h('span', { class: 'gc', text: 'Invited' }), h('button', { class: 'gx', 'aria-label': 'Cancel invite to ' + e, title: 'Cancel invite', text: '\u00d7', onclick: async function (ev) {
-        ev.currentTarget.disabled = true; var r = await groupCall('cancel_invite', { gid: id, mail: e }); if (!r.ok) { toast('Could not cancel it. Check your connection.'); return; }
-        await fetchGroups(); regroup(id);
-      } })));
-    });
     var people = [g.owner ? gsec('Group name', '', nameRow(g.name, async function (n) { if (!await renameGroup(id, n)) return false; await fetchGroups(); regroup(id); return true; }, true)) : null,
       g.admin ? gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, ubox, lb)) : null,
       g.owner ? adminSet(g.all_admin, async function (v, box) {
@@ -1754,34 +1742,6 @@
     if (setOpen()) { sPage('g:' + id, g.name, function () { return people.concat(list, sSect('', dropRow(g))); }); return; }
     groupModal(g.name, people.concat(list),
       [h('button', { class: 'btn backb', text: 'Back', onclick: function () { var b = grpBack; grpBack = null; if (b) b(); else openGroups(); } }), h('button', { class: 'btn primary', text: 'Done', onclick: closeModal })]);
-  }
-  /* Invites arrive inside the app: a pop-up on the home screen the first time, then a dot on the Settings icon until answered. */
-  function seenInvites() { try { return JSON.parse(localStorage.getItem('ml:inv:' + S.uid)) || []; } catch (e) { return []; } }
-  async function fetchInvites() {
-    var uid = S.uid; if (!uid) return;
-    try {
-      var r = await sb.rpc('my_invites'); if (r.error || !Array.isArray(r.data) || S.uid !== uid) return;
-      var was = invites.length; invites = noRugby(r.data);
-      if (was !== invites.length) markInvites();
-      showInvite();
-    } catch (e) { /* offline */ }
-  }
-  function markInvites() { var b = $('gearBtn'); if (b) b.classList.toggle('dotted', invites.length > 0); sRedraw(); }
-  async function answerInvite(v, yes) {
-    var r = await groupCall('answer_invite', { gid: v.id, accept: yes });
-    if (!r.ok && !/no_invite/.test(r.why)) { toast('Could not reach Timecode. Check your connection.'); return false; }
-    invites = invites.filter(function (x) { return x.id !== v.id; });
-    if (!r.ok) toast('That invite is no longer open');
-    else if (yes) { var sw = goSport(v); homeTab = v.id; await fetchGroups(); toast('You joined ' + v.name + sw); }
-    markInvites(); return true;
-  }
-  function showInvite() {
-    if (!S.uid || match() || overlayOpen()) return;  /* never over a live match or another window */
-    var seen = seenInvites(), v = invites.filter(function (x) { return seen.indexOf(x.id + x.at) < 0; })[0]; if (!v) return;
-    try { localStorage.setItem('ml:inv:' + S.uid, JSON.stringify(seen.concat(v.id + v.at).slice(-50))); } catch (e) {}
-    var go = h('button', { class: 'btn primary', text: 'Join', onclick: async function () { go.disabled = true; if (await answerInvite(v, true)) closeModal(); else go.disabled = false; } });
-    openModal('Join ' + v.name + '?', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: v.by + ' invited you to join a ' + (isRugby(v) ? 'rugby ' : '') + 'group.' })), [go]);
-    $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   /* One-off shares: sentTo is who you shared your own logs with; logs others shared with you sit under their own tab. */
   async function fetchShared() {
@@ -1881,7 +1841,7 @@
     var go = h('button', { class: 'btn primary', text: 'Join', onclick: async function () {
       go.disabled = true; var j = await groupCall('join_by_link', { tok: t });
       if (!j.ok) { go.disabled = false; toast(/group_full/.test(j.why) ? v.name + ' is full' : /no_link/.test(j.why) ? 'That group link no longer works' : 'Could not join. Check your connection.'); return; }
-      invites = invites.filter(function (x) { return x.id !== v.id; }); var sw = goSport(v); homeTab = v.id; await fetchGroups(); markInvites(); closeModal(); toast('You joined ' + v.name + sw);
+      var sw = goSport(v); homeTab = v.id; await fetchGroups(); closeModal(); toast('You joined ' + v.name + sw);
     } });
     openModal('Join ' + v.name + '?', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: v.by + ' invited you to join a ' + (isRugby(v) ? 'rugby ' : '') + 'group.' })), [go]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
@@ -3129,7 +3089,7 @@
     hs.appendChild(h('div', { class: 'hbar' },
       h('span', { class: 'hname' }, (S.profile && S.profile.display_name) || '', (readUsageCache() || {}).admin ? h('span', { class: 'hadm', text: ' \u00b7 admin' }) : null),
       h('button', { class: 'tcw', type: 'button', 'aria-label': 'Sync timecode', onclick: openSync }, h('span', { class: 'hclock', id: 'homeTc' }), syncHint()),
-      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), !TOUCH || !rugbyOn() ? null : h('button', { class: 'iconbtn', id: 'sportBtn', 'aria-label': 'Sport: ' + sportName(settings().sport), title: sportName(settings().sport), onclick: function () { openSettings(); openSport(true); } }, sIcon(settings().sport)), h('button', { class: 'iconbtn' + (invites.length ? ' dotted' : ''), id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
+      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), !TOUCH || !rugbyOn() ? null : h('button', { class: 'iconbtn', id: 'sportBtn', 'aria-label': 'Sport: ' + sportName(settings().sport), title: sportName(settings().sport), onclick: function () { openSettings(); openSport(true); } }, sIcon(settings().sport)), h('button', { class: 'iconbtn', id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
     var wrap = h('div', { class: 'hwrap' });
     wrap.appendChild(h('button', { class: 'newcard', onclick: openNewMatch },
       (function () { var s = h('span', { class: 'ncplus', 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 2v16M2 10h16"/></svg>'; return s; })(),
@@ -3687,7 +3647,7 @@
 
   function openSettings() {
     var sc = $('settingsScrim'); sStack = []; $('settings').textContent = ''; sc.classList.remove('gone'); sc.hidden = false;
-    sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, invites.length, themeChoice(), effTheme(), settings().useHk, settings().sport, own('def', settings().sport).comp, S.profile && S.profile.display_name]); } });
+    sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, themeChoice(), effTheme(), settings().useHk, settings().sport, own('def', settings().sport).comp, S.profile && S.profile.display_name]); } });
     fetchUsage(); loadDoc('terms'); loadDoc('privacy');
   }
   function closeSettings() {
@@ -3705,7 +3665,7 @@
       sSect('Account', sRow('user', 'Account', (S.profile && S.profile.display_name) || '', openAccount),
         !a ? null : a.admin ? sRow('chart', 'Admin', planLine(), openAdmin) : a.credits ? sRow('card', 'Plan', planLine(), openPlan) : sRow('chart', 'Usage', planLine(), openUsage),
         sRow('gift', 'Earn free sessions', '', openRefer),
-        sRow('groups', 'Groups', invites.length ? invites.length + (invites.length === 1 ? ' invite' : ' invites') : sportGroups().length ? String(sportGroups().length) : '', openGroups)),
+        sRow('groups', 'Groups', sportGroups().length ? String(sportGroups().length) : '', openGroups)),
       sSect('App', !rugbyOn() ? null : sRow(settings().sport, 'Sport', settings().sport === 'rugby' ? 'Rugby union' : 'Football', function () { openSport(); }), sRow('theme', 'Appearance', { light: 'Light', dark: 'Dark', auto: 'Auto' }[themeChoice()], openLook), PHONE ? null : sRow('keys', 'Hotkeys', settings().useHk ? 'On' : 'Off', openKeys),
         PHONE ? null : sRow('ball', 'Match defaults', own('def', settings().sport).comp || '', openDefaults)),
       sSect('Help', sRow('help', 'How to use Timecode', '', function () { openTutorial(false, true); }), sRow('fb', 'Feedback', '', openFeedback), sRow('mail', 'Contact support', '', 'mailto:support@timecodelog.com')),
@@ -4043,13 +4003,12 @@
   setInterval(tick, 100);
   setInterval(checkEnded, 20000); setInterval(beat, 30000); setInterval(fetchIdle, 30000); setInterval(syncHome, 30000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { beat(); fetchIdle(); syncHome(); } }); window.addEventListener('online', beat);
-  setInterval(function () { if (!document.hidden && S.uid && !match()) checkLink().then(fetchInvites).then(fetchShared); }, 45000);
-  setInterval(function () { if (invites.length) showInvite(); }, 1500);
+  setInterval(function () { if (!document.hidden && S.uid && !match()) checkLink().then(fetchShared); }, 45000);
   setInterval(lookForUpdate, 5 * 60000); setTimeout(lookForUpdate, 600); setInterval(offerUpdate, 3000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { lookForUpdate(); freshSignIn(); } });
   setTimeout(freshSignIn, 1500);
   document.addEventListener('visibilitychange', checkEnded);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && S.uid && !match()) fetchInvites().then(fetchShared); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && S.uid && !match()) fetchShared(); });
   sb.auth.getSession().then(function (r) { onSession(r.data.session); });
   sb.auth.onAuthStateChange(function (_ev, session) { setTimeout(function () { onSession(session); }, 0); });
 })();
