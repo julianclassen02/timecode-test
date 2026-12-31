@@ -62,6 +62,7 @@
       sv.setAttribute('class', 'ring'); rc.setAttribute('rx', '8'); rc.setAttribute('pathLength', '100'); sv.appendChild(rc); t.appendChild(sv);
     }
     toast.page = actionLabel && !anchor && setOpen() && $('modalScrim').hidden ? sStack[sStack.length - 1] : null;
+    toast.box = actionLabel && !$('modalScrim').hidden ? $('modal') : null;  /* closing that window ends its Undo */
     t.hidden = false; clearTimeout(toast.t);
     toast.t = setTimeout(function () { t.hidden = true; }, actionLabel ? 10000 : 3500);
   }
@@ -71,7 +72,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 356;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 357;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3126,7 +3127,7 @@
     var tabs = sportGroups().length || sharedLogs().length ? groupTabs() : null; if (tabs) wrap.appendChild(tabs);
     var mine = homeTab === 'mine', draw = mine ? drawMine : drawGroupLogs, gq = null;
     if (!mine || all.length) {
-      gq = h('input', { class: 'search', type: 'search', id: 'homeSearch', placeholder: PHONE ? 'Search\u2026' : 'Search by team, competition, ' + (mine ? '' : 'user, ') + 'result or date', 'aria-label': 'Search past matches', autocomplete: 'off', spellcheck: 'false', value: grpQ });
+      gq = h('input', { class: 'search', type: 'search', id: 'homeSearch', placeholder: PHONE ? 'Search\u2026' : 'Search by team, competition, ' + (mine ? '' : 'user, ') + 'date or result', 'aria-label': 'Search past matches', autocomplete: 'off', spellcheck: 'false', value: grpQ });
       gq.addEventListener('input', function () { grpQ = gq.value; draw(); box.scrollTop = 0; });
       gq.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); if (grpQ) { gq.value = grpQ = ''; draw(); } else gq.blur(); } });
       var find = h('span', { class: 'sbox' }, gq); find.insertAdjacentHTML('afterbegin', '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'); head.appendChild(find);
@@ -3424,6 +3425,7 @@
   }
   function closeAll() { for (var i = 0; i < 3 && !$('modalScrim').hidden; i++) closeModal(); }
   function closeModal() {
+    if (toast.box && toast.box === $('modal')) { toast.box = null; $('toast').hidden = true; }
     setTimeout(keyFit, 0);
     if (stacked) { unstackModal(); return; }
     $('modalScrim').hidden = true; summaryOpen = false; pageDepth = 0;
