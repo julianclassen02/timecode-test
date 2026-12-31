@@ -52,8 +52,9 @@
      Give an anchor element to show it centred at the bottom of that panel instead of the bottom middle. */
   function toast(msg, actionLabel, action, anchor) {
     var t = $('toast'); t.textContent = ''; t.className = 'toast' + (actionLabel ? ' undo' : '');
-    t.style.left = t.style.bottom = t.style.maxWidth = '';
+    t.style.left = t.style.bottom = t.style.width = t.style.maxWidth = '';
     if (anchor) { var r = anchor.getBoundingClientRect(); t.style.left = (r.left + r.width / 2) + 'px'; t.style.bottom = '18px'; t.style.maxWidth = (r.width - 24) + 'px'; }
+    else if (setOpen() && $('modalScrim').hidden) { var w = $('settings').offsetWidth; t.style.left = (window.innerWidth - w / 2) + 'px'; t.style.width = 'max-content'; t.style.maxWidth = (w - 32) + 'px'; }  /* in the middle of the Settings panel */
     if (msg) t.appendChild(h('span', { text: msg }));
     if (actionLabel) {
       t.appendChild(h('button', { text: actionLabel, onclick: function () { t.hidden = true; action(); } }));
@@ -69,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 345;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 346;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
