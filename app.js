@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 333;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 334;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -887,7 +887,7 @@
   function openPlans(title, to, only) {  /* to: the plan to start at, only: show just this plan */
     var soon = !credits(), c = credits() || {}, mine = planOf(c.plan), grid = h('div', { class: 'plans' });
     PLANS.forEach(function (p) {
-      if (only ? p.id !== only : !soon && setOpen() && p.id === 'free') return;
+      if (only && p.id !== only) return;
       var on = !soon && p === mine, foot = h('span');
       if (soon) foot = p.price ? h('span', { class: 'pcur', text: 'Coming soon' }) : h('span');
       else if (on) foot = c.own && !setOpen() ? h('button', { class: 'btn', text: 'Manage plan', onclick: function () { openManage(title, function () { openPlans(title, null, only); }); } }) : h('span', { class: 'pcur', text: 'Current plan' });
@@ -938,7 +938,7 @@
         line('Renews every year at \u00a3' + p.price + ' until you cancel. We email you about 30 days and 7 days before.'),
         down ? null : line(up ? 'You can reverse this within 14 days by emailing support@timecodelog.com.' : 'Cancel within 14 days of paying for a full refund.')),
       h('label', { class: 'buyok', for: 'buyOk' }, ok, h('span', null, 'I agree to the ', h('a', { href: 'terms.html', target: '_blank', rel: 'noopener', text: 'Terms of Service', onclick: function (e) { if (setOpen()) { e.preventDefault(); openDoc('terms'); } } }), ' and want my plan to start ' + (down ? 'on that date.' : 'straight away.')))),
-      [go], function () { openPlans(title, null, only); }, 'buym' + (only ? ' solo' : ''), 'buy');
+      [go], function () { openPlans(title, only ? null : p.id, only); }, 'buym' + (only ? ' solo' : ''), 'buy');
     if (only && !setOpen()) { var mb = $('modal').querySelector('.mb'); if (mb.scrollHeight > mb.clientHeight) $('modal').classList.add('tight'); }
   }
   /* The plan page in Settings: what is left this month, the plan, and what can be done with it. */
@@ -957,7 +957,7 @@
         c.own ? sSect('Manage', sBusy('receipt', 'Payment details and invoices', 'Opening\u2026', async function () { return toStripe(await planCall({ action: 'billing' })) ? '' : 'Could not open the page. Try again.'; }),
           c.cancelling ? sBusy('card', 'Keep plan', 'Saving\u2026', async function () { return done(await planCall({ action: 'resume' }), 'Your plan will renew'); }) : sRow('x', 'Cancel plan', '', function () { cancelPlan(); }, 'red'),
           c.cancelling && c.refund_until ? sRow('x', 'End now and refund', '', function () { cancelPlan(); }, 'red') : null) : null,
-        more && !(pl.id === 'team') ? h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', text: 'Upgrade', onclick: function () { openPlans(null, c.own ? more.id : null); } })) : null];
+        more && !(pl.id === 'team') ? h('div', { class: 'sfoot' }, h('button', { class: 'btn primary', text: 'Upgrade', onclick: function () { openPlans(null, more.id); } })) : null];
     }, { sig: function () { return JSON.stringify(credits()); } });
   }
   function extraRow(a) { return !a || !a.bonus ? null : sSect('', sRow('gift', 'Free sessions', String(a.bonus))); }
