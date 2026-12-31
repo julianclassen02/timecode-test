@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 358;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 359;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3846,7 +3846,7 @@
     function leaveFb(go) {
       if (fb.disabled || !fb.value.trim() || fb.value === had) return false;
       openModal('Keep your feedback?', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'It hasn\u2019t been sent yet.' })),
-        [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn danger', text: 'Discard', onclick: function () { draft(''); closeModal(); go(); } }), h('button', { class: 'btn primary', text: 'Keep draft', onclick: function () { closeModal(); go(); } })]);
+        [h('button', { class: 'btn quiet', style: 'margin:0 auto 0 ' + (PHONE ? '-15px' : '-11px'), text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn danger', text: 'Discard', onclick: function () { draft(''); closeModal(); go(); } }), h('button', { class: 'btn primary', text: 'Keep draft', onclick: function () { closeModal(); go(); } })]);
       $('modal').style.width = 'min(420px,calc(100% - 32px))'; return true;
     }
     fb.addEventListener('keydown', function (e) { if (e.key !== 'Escape') e.stopPropagation(); });
