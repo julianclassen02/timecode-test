@@ -70,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 350;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 351;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1098,7 +1098,7 @@
       r.data.forEach(function (m) { there[m.id] = 1; if (here[m.id] !== Date.parse(m.updated_at)) diff.push(m.id); });
       if (!diff.length && !S.matches.some(function (m) { return !there[m.id]; })) return;
       diff.forEach(function (id) { delete evMem[id]; delete evLoading[id]; });
-      var hs = $('homeScr'), top = hs.scrollTop; await pull(); hs.scrollTop = top;
+      await pull();
     } catch (e) { /* offline */ } finally { syncing = false; }
   }
   async function resumeMatch(id, btn) {
@@ -1675,7 +1675,7 @@
       if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; } d.all = v; fetchGroups();
     });
     off = [gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, url, lb)), adm]; draw();
-    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', nm), rugbyOn() ? gsec('Sport', '', spb) : null].concat(off); });
+    sPage('newgroup', 'Create new group', function () { return [rugbyOn() ? gsec('Sport', '', spb) : null, gsec('Group name', '', nm)].concat(off); });
     ready(inp);
   }
   /* After a change the page is drawn again, unless it has been left in the meantime. */
@@ -3078,6 +3078,8 @@
 
 
   /* ================= home screen (no match open) ================= */
+  /* Only the list scrolls; the wheel does so from anywhere on the start screen. */
+  $('homeScr').addEventListener('wheel', function (e) { var l = this.querySelector('.plist'); if (l && !l.contains(e.target) && !e.target.closest('.gtabs')) l.scrollTop += e.deltaMode ? e.deltaY * 18 : e.deltaY; }, { passive: true });
   function renderHome() {
     var on = !match(), app = $('app'), hs = $('homeScr');
     var tg = groupById(homeTab); if ((tg && !ofSport(tg)) || (homeTab === '@me' && !sharedLogs().length)) homeTab = 'mine';
@@ -3085,6 +3087,7 @@
     if (!on) return;
     if (tabDrag) { tabDrag.again = true; return; }
     var keepFocus = document.activeElement && document.activeElement.id === 'homeSearch';
+    var was = hs.querySelector('.plist'), top = was && hs.tab === homeTab ? was.scrollTop : 0; hs.tab = homeTab;  /* the list stays where it was scrolled to */
     hs.textContent = '';
     hs.appendChild(h('div', { class: 'hbar' },
       h('span', { class: 'hname' }, (S.profile && S.profile.display_name) || '', (readUsageCache() || {}).admin ? h('span', { class: 'hadm', text: ' \u00b7 admin' }) : null),
@@ -3097,19 +3100,20 @@
     if (SCAN) wrap.appendChild(scanBox());
 
     var all = S.matches.filter(function (m) { return !m.ended_at || ofSport(m); }).sort(function (a, b) { return (b.created_at || '').localeCompare(a.created_at || ''); });
-    wrap.appendChild(h('div', { class: 'phead' }, h('h1', { text: 'Past matches' })));
+    var head = h('div', { class: 'phead' }, h('h1', { text: 'Past matches' })); wrap.appendChild(head);
 
     var tabs = sportGroups().length || sharedLogs().length ? groupTabs() : null; if (tabs) wrap.appendChild(tabs);
     var mine = homeTab === 'mine', draw = mine ? drawMine : drawGroupLogs, gq = null;
     if (!mine || all.length) {
-      gq = h('input', { class: 'gsearch', id: 'homeSearch', placeholder: mine ? 'Search by team or competition' : 'Search by team, competition or user', 'aria-label': 'Search past matches', autocomplete: 'off', spellcheck: 'false', value: grpQ });
-      gq.addEventListener('input', function () { grpQ = gq.value; draw(); });
-      gq.addEventListener('keydown', function (e) { if (e.key === 'Escape' && grpQ) { e.stopPropagation(); gq.value = grpQ = ''; draw(); } });
-      var find = h('div', { class: 'gfind' }, gq); find.insertAdjacentHTML('afterbegin', '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m20 20-4.300-4.300"/></svg>'); wrap.appendChild(find);
+      gq = h('input', { class: 'search', type: 'search', id: 'homeSearch', placeholder: PHONE ? 'Search\u2026' : mine ? 'Search by team or competition' : 'Search by team, competition or user', 'aria-label': 'Search past matches', autocomplete: 'off', spellcheck: 'false', value: grpQ });
+      gq.addEventListener('input', function () { grpQ = gq.value; draw(); box.scrollTop = 0; });
+      gq.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); if (grpQ) { gq.value = grpQ = ''; draw(); } else gq.blur(); } });
+      var find = h('span', { class: 'sbox' }, gq); find.insertAdjacentHTML('afterbegin', '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'); head.appendChild(find);
     }
     var box = h('div', { class: 'plist', id: mine ? 'mlogs' : 'glogs' }); wrap.appendChild(box); hs.appendChild(wrap);
     if (tabs) { var sel = tabs.querySelector('[aria-selected=true]'); if (sel) tabs.scrollLeft = sel.offsetLeft - (tabs.clientWidth - sel.offsetWidth) / 2; }
-    draw(); if (!mine) fetchGroupLogs(homeTab);
+    var bar = box.offsetWidth - box.clientWidth; if (bar) box.style.paddingRight = Math.max(0, 24 - bar) + 'px';  /* a scrollbar that takes up room sits in the margin */
+    draw(); box.scrollTop = top; if (!mine) fetchGroupLogs(homeTab);
     if (keepFocus && gq) { gq.focus(); gq.setSelectionRange(gq.value.length, gq.value.length); }
     tickHome();
     function drawMine() {
