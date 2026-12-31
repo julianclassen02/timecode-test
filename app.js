@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 343;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 344;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1593,7 +1593,7 @@
   function nameRow(name, save, locked) {  /* save(new name) returns true when it is stored */
     var inp = h('input', { class: 'gname', placeholder: 'Group name', maxlength: '40', 'aria-label': 'Group name', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', value: name }), on = false;
     var b = h('button', { class: 'btn', text: 'Edit', 'aria-label': 'Edit group name', onclick: function () { if (on) store(); else { set(true); inp.focus(); inp.select(); } } });
-    function set(o) { on = o; inp.readOnly = !o; inp.classList.toggle('set', !o); b.textContent = o ? 'Save' : 'Edit'; b.setAttribute('aria-label', (o ? 'Save' : 'Edit') + ' group name'); b.disabled = false; }
+    function set(o) { on = o; inp.readOnly = !o; inp.tabIndex = o ? 0 : -1; inp.classList.toggle('set', !o); b.textContent = o ? 'Save' : 'Edit'; b.setAttribute('aria-label', (o ? 'Save' : 'Edit') + ' group name'); b.disabled = false; }
     async function store() {
       var n = inp.value.replace(/\s+/g, ' ').trim(); if (b.disabled) return; if (!n || n === name) { inp.value = name; set(false); return; }
       b.disabled = true; if (await save(n)) { name = inp.value = n; set(false); } else b.disabled = false;
