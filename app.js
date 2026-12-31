@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 335;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 336;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -855,7 +855,7 @@
   /* The server sends `credits` ({plan, left, limit, unlimited, resets, scans, scans_left, share, own, price, ends, cancelling, next_plan, refund_until}) only to accounts that plans are
      switched on for, so everything here stays hidden for everyone else. The server checks every limit again. */
   var PLANS = [  /* every plan lists all it offers, in the same order */
-    { id: 'free', name: 'Free', price: 0, has: ['3 logging sessions a month', 'PDF and CSV export', 'View logs shared with you'], not: ['Paper log scans'] },
+    { id: 'free', name: 'Free', price: 0, has: ['3 logging sessions a month', 'PDF and CSV export', 'View logs shared with you'], not: ['Share logs and create groups', 'Paper log scans'] },
     { id: 'basic', name: 'Basic', price: 19, has: ['10 logging sessions a month', 'PDF and CSV export', 'View logs shared with you'], not: ['Share logs and create groups', 'Paper log scans'] },
     { id: 'pro', name: 'Pro', price: 39, has: ['25 logging sessions a month', 'PDF and CSV export', 'View logs shared with you', 'Share logs and create groups', '10 paper log scans a month'] },
     { id: 'team', name: 'Team', price: 249, from: true, has: ['Unlimited logging sessions', 'PDF and CSV export', 'View logs shared with you', 'Share logs and create groups', 'Unlimited paper log scans', '5 people, \u00a345 for each extra', 'Pay by invoice'] }];
