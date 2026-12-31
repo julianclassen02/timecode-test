@@ -70,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 347;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 348;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1612,8 +1612,8 @@
   function linkBtn(go) { return h('button', { class: 'btn primary', text: 'Invite link', title: 'Copy the invite link', onclick: function (e) { go(e.currentTarget); } }); }
   function adminSet(on, change) { return h('div', { class: 'gadmin' }, adminBox(on, change), h('p', { class: 'gnote', text: 'Admins can invite new users to the group. Only you can remove users and delete the group.' })); }
   var GROUP_MAX = 50;
-  function emailLine(word, done, max) {
-    var mail = h('input', { type: 'email', placeholder: max ? 'By email address' : 'Email address', 'aria-label': 'Email address', autocomplete: 'off', spellcheck: 'false' });
+  function emailLine(word, done) {
+    var mail = h('input', { type: 'email', placeholder: 'Email address', 'aria-label': 'Email address', autocomplete: 'off', spellcheck: 'false' });
     var ok = function () { return /^\S+@\S+\.\S+$/.test(mail.value.trim()); }, b = h('button', { class: 'btn', text: word, disabled: true, onclick: function () { done(mail.value.trim().toLowerCase(), b); } });
     mail.addEventListener('input', function () { b.disabled = !ok(); });
     mail.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (!b.disabled) done(mail.value.trim().toLowerCase(), b); } });
@@ -1640,16 +1640,14 @@
   }
   /* Create, next to the name, makes the group and its invite link and then turns into Edit. Inviting opens up once the group exists. */
   function openNewGroup() {
-    if (!grpNew || grpNew.id) grpNew = { name: '', typed: '', mails: [], all: false, id: null, link: '' };
+    if (!grpNew || grpNew.id) grpNew = { name: '', all: false, id: null, link: '' };
     var d = grpNew, busy = null; d.sport = settings().sport;
     var spb = h('div', { class: 'pside gsport', role: 'group', 'aria-label': 'Sport' }), off = [];
     ['football', 'rugby'].forEach(function (k) { spb.appendChild(h('button', { type: 'button', 'data-s': k, onclick: function () { d.sport = k; drawSport();
     } }, h('span', { text: sportName(k) }))); });
     function drawSport() { spb.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-s') === d.sport)); b.disabled = !!d.id; }); }
     var nm = nameRow(d.name, async function (n) { if (!await renameGroup(d.id, n)) return false; d.name = n; return true; }), inp = nm.inp;
-    nm.btn.textContent = 'Create'; nm.btn.setAttribute('aria-label', 'Create group'); nm.btn.classList.add('primary'); nm.first = async function () { if (await make() && setHas('newgroup')) ready(mail); };
-    var chips = h('div', { class: 'gchips' }), me = S.email.toLowerCase();
-    var line = emailLine('Add', add, GROUP_MAX), mail = line.firstChild;
+    nm.btn.textContent = 'Create'; nm.btn.setAttribute('aria-label', 'Create group'); nm.btn.classList.add('primary'); nm.first = make;
     var url = linkBox(), lb = linkBtn(async function () {
       if (!d.link) { lb.disabled = true; await getLink(); draw(); }
       if (!d.link) { toast('Could not make the link. Check your connection.'); return; }
@@ -1659,13 +1657,7 @@
     function draw() {
       var named = !!d.name.trim(); if (!d.id) { nm.btn.disabled = !named || !!busy; inp.readOnly = !!busy; }
       drawSport(); off.forEach(function (x) { x.classList.toggle('goff', !d.id); x.inert = !d.id; });  /* inviting and admins open up after Create */
-      url.value = d.link ? linkUrl(d.link).replace(/^https?:\/\//, '') : ''; url.disabled = !d.link; mail.disabled = lb.disabled = !d.id;
-      chips.textContent = ''; chips.hidden = !d.mails.length;
-      d.mails.forEach(function (e) { chips.appendChild(h('span', { class: 'gchip' }, h('span', { text: e }), h('button', { 'aria-label': 'Cancel invite to ' + e, title: 'Cancel invite', text: '\u00d7', onclick: async function (ev) {
-        ev.currentTarget.disabled = true; var r = await groupCall('cancel_invite', { gid: d.id, mail: e }); if (!r.ok) toast('Could not cancel it. Check your connection.'); else { d.mails = d.mails.filter(function (x) { return x !== e; }); fetchGroups(); }
-        draw();
-      } }))); });
-      chips.scrollTop = chips.scrollHeight;
+      url.value = d.link ? linkUrl(d.link).replace(/^https?:\/\//, '') : ''; url.disabled = !d.link; lb.disabled = !d.id;
     }
     /* true once the group exists; a second press while it is being created waits for the same one */
     function make() {
@@ -1680,24 +1672,15 @@
       if (!r.ok) { busy = null; draw(); toast(/too_many/.test(r.why) ? 'You have reached 20 groups' : 'Could not create the group. Check your connection.'); return false; }
       d.id = r.data; d.name = name; nm.lock(name); var sw = goSport(d); await getLink(); draw(); toast(name + ' created' + sw); await fetchGroups(); return true;
     }
-    async function add(to, b) {
-      if (to === me) { toast('You are in the group already'); return; }
-      if (d.mails.indexOf(to) >= 0) { d.typed = ''; line.clear(); return; }
-      b.disabled = true;
-      var r = await groupCall('invite_to_group', { gid: d.id, mail: to });
-      if (!r.ok) { b.disabled = false; toast(/bad_email/.test(r.why) ? 'Check the email address' : /full/.test(r.why) ? 'This group is full' : 'Could not send the invite. Check your connection.'); return; }
-      d.mails.push(to); d.typed = ''; line.clear(); draw(); toast('Invited ' + to); mailInvites(d.id); fetchGroups();
-    }
     inp.addEventListener('input', function () { if (d.id) return; d.name = inp.value; draw(); });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !d.id) { e.preventDefault(); if (TOUCH) inp.blur(); } });
-    mail.value = d.typed; mail.dispatchEvent(new Event('input')); mail.addEventListener('input', function () { d.typed = mail.value; });
     draw();
     var adm = adminSet(d.all, async function (v, box) {
       if (busy) await busy; if (!d.id) { d.all = v; return; }
       box.disabled = true; var r = await groupCall('set_group_admins', { gid: d.id, everyone: v }); box.disabled = false;
       if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; } d.all = v; fetchGroups();
     });
-    off = [gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, line, url, lb, chips)), adm]; draw();
+    off = [gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, url, lb)), adm]; draw();
     sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', nm), rugbyOn() ? gsec('Sport', '', spb) : null].concat(off); });
     ready(inp);
   }
@@ -1727,11 +1710,6 @@
   }
   function openGroup(id) {
     var g = groupById(id); if (!g) { openGroups(); return; }
-    var line = emailLine('Add', async function (to, b) {
-      b.disabled = true; var r = await groupCall('invite_to_group', { gid: id, mail: to });
-      if (!r.ok) { b.disabled = false; toast(/already_member/.test(r.why) ? 'They are already in this group' : /bad_email/.test(r.why) ? 'Check the email address' : /full/.test(r.why) ? 'This group is full' : /not_admin/.test(r.why) ? 'You are no longer an admin of this group' : 'Could not send the invite. Check your connection.'); return; }
-      mailInvites(id); await fetchGroups(); regroup(id); toast('Invited ' + to); var again = win().querySelector('input[type=email]'); ready(again);
-    }, GROUP_MAX);
     var lb = linkBtn(async function (b) {
       if (g.link) { copyLink(g.link); return; }
       b.disabled = true; var r = await groupCall('group_link', { gid: id, make: true }); b.disabled = false;
@@ -1767,7 +1745,7 @@
       } })));
     });
     var people = [g.owner ? gsec('Group name', '', nameRow(g.name, async function (n) { if (!await renameGroup(id, n)) return false; await fetchGroups(); regroup(id); return true; }, true)) : null,
-      g.admin ? gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, line, ubox, lb)) : null,
+      g.admin ? gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, ubox, lb)) : null,
       g.owner ? adminSet(g.all_admin, async function (v, box) {
         box.disabled = true; var r = await groupCall('set_group_admins', { gid: id, everyone: v }); box.disabled = false;
         if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; }
@@ -3350,7 +3328,7 @@
     { t: 'Scan a paper log', d: (TOUCH ? 'Tap' : 'Press') + ' <b>Scan paper logs</b> and add photos of a handwritten log. It is turned into a digital log, and anything unclear is marked for you to check before saving.',
       pic: '<div class="tuc tuscn"><div class="tupap"><i></i><i></i><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h32M28 3.500l7 6.500-7 6.500"/></svg><div class="tunotes">' +
         [['20:14:07', rg ? 'Harris' : 'Schade', rg ? 'Line break' : 'Chance', '112'], ['20:17:3<em>?</em>', rg ? 'Ward' : 'Igor Thiago', rg ? 'Turnover won' : 'Shot saved', '113'], ['20:21:40', 'Barnes', rg ? 'Try' : 'Goal', '114']].map(function (x) { return '<div class="tuscr"><span class="tutc">' + x[0] + '</span><span>' + x[1] + '</span><span>' + x[2] + '</span><span class="tuclipn">' + x[3] + '</span></div>'; }).join('') + '</div></div>' },
-    { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your team by email. Shared logs and notes can be viewed by everyone in the group.',
+    { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your team with a link. Shared logs and notes can be viewed by everyone in the group.',
       pic: '<div class="tuc tugp"><div class="tugh"><span class="tume"></span><span class="on">' + (rg ? 'Six Nations 2027' : 'Euros 2028') + '</span></div><div class="tugs">' + (rg ? 'Six Nations' : 'Euros') + '</div><div class="tugr"><span class="tutc f">' + (rg ? '20 Mar' : '1 Jul') + '</span><span class="tug1"><span class="tud sm" style="background:#8a8a8a"></span>' + (rg ? 'Ireland' : 'Germany') + '</span><b>' + (rg ? '24\u201317' : '2\u20131') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 1</span></div><div class="tugr"><span class="tutc f">' + (rg ? '13 Mar' : '25 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#c8323c"></span>' + (rg ? 'Wales' : 'Spain') + '</span><b>' + (rg ? '10\u201331' : '0\u20130') + '</b><span class="tug2">England<span class="tud sm" style="background:#b9c4d6"></span></span><span class="tugb">User 2</span></div><div class="tugr"><span class="tutc f">' + (rg ? '6 Mar' : '17 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#e0a62a"></span>' + (rg ? 'Scotland' : 'Belgium') + '</span><b>' + (rg ? '19\u201322' : '1\u20132') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 3</span></div></div>' }
   ]; }
   var TUT = [];
