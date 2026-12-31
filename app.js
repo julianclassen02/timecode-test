@@ -70,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 354;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 355;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1887,8 +1887,30 @@
       window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     });
   }
-  /* Searching matches every word against the teams, competition and who logged it. */
-  function findMatches(all) { var words = L.norm(grpQ).split(' ').filter(Boolean); return all.filter(function (m) { var t = L.norm([m.home, m.away, m.competition, m.by || ''].join(' ')); return words.every(function (w) { return t.indexOf(w) >= 0; }); }); }
+  /* Searching: every part typed has to fit. Teams, competition and who logged it by word, the result as shown (2-1 or 2:1),
+     the date as 27 Dec, December, 27/12, 27.12.26 or a year. */
+  function findMatches(all) {
+    var tests = [], q = grpQ.toLowerCase();
+    function part(re, make) { q = q.replace(re, function () { tests.push(make(arguments)); return ' '; }); }
+    function year(y, d) { return !y || (y.length === 2 ? y === String(d.getFullYear()).slice(2) : String(d.getFullYear()).indexOf(y) === 0); }
+    part(/(^|\s)(\d{4})-(\d{1,2})-(\d{1,2})(?=\s|$)/g, function (a) { return function (m, d) { return d.getFullYear() === +a[2] && d.getMonth() + 1 === +a[3] && d.getDate() === +a[4]; }; });
+    part(/(^|\s)(\d{1,2})([\/.-])(\d{1,2})(?:\3(\d{1,4}))\3?(?=\s|$)|(^|\s)(\d{1,2})[\/.](\d{0,2})[\/.]?(?=\s|$)/g, function (a) {
+      var day = a[2] || a[7], mon = a[2] ? a[4] : a[8], y = a[5];
+      return function (m, d) { return d.getDate() === +day && (!mon || d.getMonth() + 1 === +mon) && year(y, d); };
+    });
+    part(/(^|\s)(\d{1,3})\s*[-\u2013:]\s*(\d{0,3})(?=\s|$)/g, function (a) { return function (m, d) {
+      var sc = m.score || {}, hit = (Number(sc.h) || 0) === +a[2] && (a[3] === '' || (Number(sc.a) || 0) === +a[3]);
+      return hit || (a[3] !== '' && d.getDate() === +a[2] && d.getMonth() + 1 === +a[3]);  /* 27-12 can be a date too */
+    }; });
+    L.norm(q).split(' ').filter(Boolean).forEach(function (w) {
+      var n = /^(\d{1,4})(st|nd|rd|th)?$/.exec(w);
+      tests.push(function (m, d, t, mon) { return t.indexOf(w) >= 0 || (n ? d.getDate() === +n[1] || (n[1].length > 2 && year(n[1], d)) : w.length > 2 && mon.indexOf(w) === 0); });
+    });
+    return all.filter(function (m) {
+      var d = new Date(m.created_at), t = L.norm([m.home, m.away, m.competition, m.by || ''].join(' ')), mon = isNaN(d) ? '' : d.toLocaleDateString('en-GB', { month: 'long' }).toLowerCase();
+      return tests.every(function (f) { return f(m, d, t, mon); });
+    });
+  }
   function drawGroupLogs(failed) {
     var box = $('glogs'); if (!box) return;
     var all = homeTab === '@me' && grpLogs['@me'] ? sharedLogs() : grpLogs[homeTab];
@@ -3103,7 +3125,7 @@
     var tabs = sportGroups().length || sharedLogs().length ? groupTabs() : null; if (tabs) wrap.appendChild(tabs);
     var mine = homeTab === 'mine', draw = mine ? drawMine : drawGroupLogs, gq = null;
     if (!mine || all.length) {
-      gq = h('input', { class: 'search', type: 'search', id: 'homeSearch', placeholder: PHONE ? 'Search\u2026' : mine ? 'Search by team or competition' : 'Search by team, competition or user', 'aria-label': 'Search past matches', autocomplete: 'off', spellcheck: 'false', value: grpQ });
+      gq = h('input', { class: 'search', type: 'search', id: 'homeSearch', placeholder: PHONE ? 'Search\u2026' : 'Search by team, competition, ' + (mine ? '' : 'user, ') + 'result or date', 'aria-label': 'Search past matches', autocomplete: 'off', spellcheck: 'false', value: grpQ });
       gq.addEventListener('input', function () { grpQ = gq.value; draw(); box.scrollTop = 0; });
       gq.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); if (grpQ) { gq.value = grpQ = ''; draw(); } else gq.blur(); } });
       var find = h('span', { class: 'sbox' }, gq); find.insertAdjacentHTML('afterbegin', '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'); head.appendChild(find);
