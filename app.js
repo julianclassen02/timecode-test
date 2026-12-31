@@ -70,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 349;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 350;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -2947,7 +2947,7 @@
   }
   /* Number hotkeys: 1 starts the clock, the AP's own follow from 2, the number after the last one stops it.
      Plain numbers work when no box has the cursor; hold Option (Alt) while typing. */
-  var EVENT_DEFAULTS = [['goal', 'goal'], ['own', 'own goal'], ['red', 'red card'], ['pen', 'penalty conceded']],
+  var EVENT_DEFAULTS = [['goal', 'goal'], ['own', 'own goal'], ['red', 'red card'], ['pen', 'pen conceded']],
     RUGBY_EVENTS = [['try', 'try'], ['con', 'conversion'], ['pg', 'penalty goal'], ['yellow', 'yellow card']], HK_MAX = 7;
   function eventDefaults(sport) { return sport === 'rugby' ? RUGBY_EVENTS : EVENT_DEFAULTS; }
   function cap1(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
@@ -3008,10 +3008,10 @@
   /* The largest text that fits: number beside the name for as long as there is room, then above it. */
   function fitHotbar() {
     var bar = $('hotbar'); if (bar.hidden || !bar.clientWidth) return;
-    var steps = [['', 15], ['many', 15], ['many', 14], ['many', 13], ['many', 12], ['many', 11]];
+    var steps = [['', 15, 10], ['many one', 15, 10], ['many one', 15, 8], ['many', 15, 10], ['many', 15, 8], ['many', 15, 6], ['many', 14, 6], ['many', 13, 6], ['many', 12, 6], ['many', 11, 6]];  /* layout, text size, space around everything in a key */
     bar.classList.add('fitting');  /* leaves room for the longer End session label, so the size stays put at full time */
     steps.some(function (x) {
-      bar.classList.toggle('many', !!x[0]); bar.style.setProperty('--hf', x[1] + 'px');
+      bar.classList.toggle('many', !!x[0]); bar.classList.toggle('one', x[0] === 'many one'); bar.style.setProperty('--hf', x[1] + 'px'); bar.style.setProperty('--hp', x[2] + 'px');
       return bar.lastChild.getBoundingClientRect().right <= bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight) + 1 && ![].some.call(bar.querySelectorAll('.hkb span'), function (t) { return t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1; });
     });
     bar.classList.remove('fitting');
@@ -3277,7 +3277,7 @@
            '<div class="turow' + (rg ? ' nm' : '') + '"><span class="tutc f">20:11:52</span>' + (rg ? '' : '<span class="tumin f">21\'</span>') + '<span><span class="tud sm" style="background:#e30613"></span>' + (rg ? 'Ward' : 'Igor Thiago') + '</span><span>' + (rg ? 'Turnover won' : 'Shot saved') + '</span><span class="tuclipn">111</span></div>' +
            '<div class="turow' + (rg ? ' nm' : '') + '"><span class="tutc f">20:06:31</span>' + (rg ? '' : '<span class="tumin f">15\'</span>') + '<span><span class="tud sm" style="background:#2b2b2b;box-shadow:0 0 0 1px #fff inset"></span>Barnes</span><span>' + (rg ? 'Try' : 'Goal') + '</span><span class="tuclipn">108</span></div></div>' },
     { t: 'Hotkeys', d: 'Use number keys to record timecodes for kick-off and half-time, and other major events. ' + 'Hotkeys can be customised or turned off in Settings.',
-      pic: '<div class="tuc tuhk"><span class="tukb go"><kbd>1</kbd>Kick off</span><span class="tukb hit"><kbd>2</kbd>' + (rg ? 'Try' : 'Goal') + '</span><span class="tukb"><kbd>3</kbd>' + (rg ? 'Conversion' : 'Own goal') + '</span><span class="tukb"><kbd>4</kbd>' + (rg ? 'Penalty goal' : 'Red card') + '</span><span class="tukb"><kbd>5</kbd>' + (rg ? 'Yellow card' : 'Penalty conceded') + '</span><span class="tukb stop"><kbd>6</kbd>Half time</span>' + '</div>' },
+      pic: '<div class="tuc tuhk"><span class="tukb go"><kbd>1</kbd>Kick off</span><span class="tukb hit"><kbd>2</kbd>' + (rg ? 'Try' : 'Goal') + '</span><span class="tukb"><kbd>3</kbd>' + (rg ? 'Conversion' : 'Own goal') + '</span><span class="tukb"><kbd>4</kbd>' + (rg ? 'Penalty goal' : 'Red card') + '</span><span class="tukb"><kbd>5</kbd>' + (rg ? 'Yellow card' : 'Pen conceded') + '</span><span class="tukb stop"><kbd>6</kbd>Half time</span>' + '</div>' },
     { t: 'Lineups', d: 'Drag a ' + (rg ? 'replacement' : 'sub') + ' onto the pitch to log a ' + (rg ? 'replacement' : 'substitution') + ', or drag two players to swap their positions. Add any missing players manually.',
       pic: (rg ? RUGBY_PIC : '<div class="tuc tulu"><div class="tupitch"><i class="tuhalf"></i><i class="tubox"></i>' +
            '<span class="tup" style="left:50%;top:84%">1</span><span class="tup" style="left:22%;top:64%">2</span><span class="tup" style="left:41%;top:66%">5</span><span class="tup" style="left:59%;top:66%">6</span><span class="tup" style="left:78%;top:64%">3</span>' +
@@ -3713,7 +3713,7 @@
     sPage('keys', 'Hotkeys', function () {
       var list = hotList(sp).map(function (x) { return { n: x.n, r: x.r }; });
       function row(i, x) {
-        var inp = h('input', { value: x ? cap1(x.n) : '', maxlength: '16', 'aria-label': 'Hotkey ' + (i + 2), autocomplete: 'off', spellcheck: 'false', disabled: locked });
+        var inp = h('input', { value: x ? cap1(x.n) : '', maxlength: '12', 'aria-label': 'Hotkey ' + (i + 2), autocomplete: 'off', spellcheck: 'false', disabled: locked });
         inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); e.stopPropagation(); });
         if (x) inp.addEventListener('change', function () { var v = inp.value.trim(); if (!v) { inp.value = cap1(x.n); return; } x.n = v; save(list); });
         else inp.addEventListener('blur', function () {  /* the new, still unnamed one */
