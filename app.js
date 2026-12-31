@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 342;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 343;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -871,7 +871,7 @@
   function planOf(id) { return PLANS.filter(function (p) { return p.id === id; })[0] || PLANS[0]; }
   /* What a plan does not include opens the plans page instead. Returns true if it did. */
   function noScans() { var c = credits(); return !!c && !c.scans; }
-  function noShare() { var c = credits(); if (!c || c.share) return false; openPlans('Share logs with Pro', null, 'pro'); return true; }
+  function noShare(title) { var c = credits(); if (!c || c.share) return false; openPlans(title || 'Share logs with Pro', null, 'pro'); return true; }
   function noScan() {
     var c = credits(), a = readUsageCache() || {};  /* scans have nothing to do with sessions */
     if (!c) {
@@ -1633,7 +1633,7 @@
       var gs = sportGroups();
       return [inv.length ? sSect.apply(null, [inv.length === 1 ? 'Invite' : 'Invites'].concat(inv)) : null,
         sSect.apply(null, ['Your groups'].concat(gs.length ? gs.map(function (g) { return sRow('groups', g.name, g.members.length + (g.members.length === 1 ? ' member' : ' members'), function () { openGroup(g.id); }); }) : [h('div', { class: 'srow gnone', text: 'No groups yet' })])),
-        sSect('', sRow('plus', 'Create new group', '', openNewGroup))];
+        sSect('', sRow('plus', 'Create new group', '', function () { if (!noShare('Create groups with Pro')) openNewGroup(); }))];
     }, { sig: function () { return JSON.stringify([groups, invites, settings().sport]); } });
     fetchGroups();
   }
