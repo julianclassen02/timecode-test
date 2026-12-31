@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 339;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 340;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -973,7 +973,7 @@
   var REF_BONUS = 3, REF_CAP = 5, refInfo = null;
   function refUrl() { return location.origin + location.pathname.replace(/index\.html$/, '') + '#ref=' + refInfo.code; }
   /* The link is part of the text, because some apps drop the text when a link is sent along separately. */
-  function refText(n, full) { return (full ? 'Try Timecode for logging matches:' : 'Try Timecode for logging matches. Sign up with my link and get ' + (n === 3 ? 'three' : n) + ' additional logging sessions for free:') + '\n' + refUrl(); }
+  function refText(n, full) { return (full ? 'Try Timecode for logging matches:' : 'Try Timecode for logging matches. Sign up with my link and get ' + (n === 3 ? 'three' : n) + ' sessions for free!') + '\n' + refUrl(); }
   function openRefer() {
     var bad = false, uid = S.uid; if (refInfo && refInfo.uid !== uid) refInfo = null;
     sPage('refer', 'Earn free sessions', function () {
