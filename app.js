@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 361;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 362;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1604,7 +1604,7 @@
   function groupModal(title, body, footer) { var b = h('div', { class: 'mb grpb' }); body.forEach(function (x) { if (x) b.appendChild(x); }); openModal(title, b, footer); $('modal').classList.add('grpm'); }
   function gsec(title, cls) { var x = h('div', { class: 'grpsec' + (cls ? ' ' + cls : '') }, h('div', { class: 'label', text: title })); for (var i = 2; i < arguments.length; i++) if (arguments[i]) x.appendChild(arguments[i]); return x; }
   function linkUrl(t) { return location.origin + location.pathname.replace(/index\.html$/, '') + '#group=' + t; }
-  async function copyLink(t, said) { try { await navigator.clipboard.writeText(linkUrl(t)); toast(said || 'Link copied'); } catch (e) { toast('Press Invite link to copy it'); } }
+  async function copyLink(t, said) { try { await navigator.clipboard.writeText(linkUrl(t)); toast(said || 'Link copied'); } catch (e) { toast('Press Copy link to copy it'); } }
   /* The same rows on Create new group and on a group's own page: a box with its button to the right. */
   function nameRow(name, save, locked) {  /* save(new name) returns true when it is stored */
     var inp = h('input', { class: 'gname', placeholder: 'Group name', maxlength: '40', 'aria-label': 'Group name', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', value: name }), on = false;
@@ -1624,7 +1624,7 @@
     toast('Group renamed'); fetchGroups(); return true;
   }
   function linkBox() { var u = h('input', { class: 'gurl', readonly: true, 'aria-label': 'Invite link', placeholder: linkUrl('\u2026').replace(/^https?:\/\//, ''), onclick: function () { u.select(); } }); return u; }
-  function linkBtn(go) { return h('button', { class: 'btn primary', text: 'Invite link', title: 'Copy the invite link', onclick: function (e) { go(e.currentTarget); } }); }
+  function linkBtn(go) { return h('button', { class: 'btn primary', text: 'Copy link', title: 'Copy the invite link', onclick: function (e) { go(e.currentTarget); } }); }
   var GROUP_MAX = 50;
   function emailLine(word, done) {
     var mail = h('input', { type: 'email', placeholder: 'Email address', 'aria-label': 'Email address', autocomplete: 'off', spellcheck: 'false' });
