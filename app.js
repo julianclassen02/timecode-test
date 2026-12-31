@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 368;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 369;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -904,7 +904,7 @@
         h('h3', { text: p.name }), p.price && noFig ? h('div', { class: 'pprice' }, h('b', { text: '-', 'aria-label': 'No price yet' })) : h('div', { class: 'pprice' }, p.from ? h('span', { text: 'from' }) : null, h('b', { text: '\u00a3' + p.price }), p.price ? h('span', { text: 'a year' }) : null),
         (function () { var ul = h('ul'); p.has.forEach(function (t) { if (noFig) t = t.replace(/, \u00a3.*/, ' or more'); ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); (p.not || []).forEach(function (t) { ul.appendChild(h('li', { class: 'pno' }, h('span', { class: 'ptick', role: 'img', 'aria-label': 'Not included:', text: '\u00d7' }), h('span', { text: t }))); }); return ul; })(), foot));
     });
-    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: noFig ? 'Timecode is free for now.' : soon ? 'Planned prices, billed yearly. Timecode is free for now.' : 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''), 'plans');
+    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: noFig ? 'Paid plans coming soon.' : soon ? 'Planned prices, billed yearly. Timecode is free for now.' : 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''), 'plans');
     if (to) { var box = grid.closest('.sb') || grid.parentNode, el = grid.querySelector('[aria-label="' + planOf(to).name + '"]'); box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; }
   }
   function dayText(d) { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); }
