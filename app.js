@@ -61,7 +61,7 @@
       var ns = 'http://www.w3.org/2000/svg', sv = document.createElementNS(ns, 'svg'), rc = document.createElementNS(ns, 'rect');
       sv.setAttribute('class', 'ring'); rc.setAttribute('rx', '8'); rc.setAttribute('pathLength', '100'); sv.appendChild(rc); t.appendChild(sv);
     }
-    toast.dels = null; toast.line = false; toast.act = !!actionLabel;
+    toast.dels = toast.grp = null; toast.line = false; toast.act = !!actionLabel;
     /* a message ends with the Settings page or window it was shown on */
     toast.page = !anchor && setOpen() && $('modalScrim').hidden ? sStack[sStack.length - 1] : null;
     toast.box = !$('modalScrim').hidden ? $('modal') : null;
@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 360;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 361;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1546,7 +1546,7 @@
     var uid = S.uid;
     try {
       var r = await sb.rpc('my_groups'); if (r.error || !Array.isArray(r.data) || S.uid !== uid) return groups;
-      groups = r.data;
+      groups = r.data.filter(function (g) { return !grpGone.some(function (x) { return x.id === g.id; }); }); lateGone();
       try { localStorage.setItem('ml:groups:' + uid, JSON.stringify(groups)); } catch (e) {}
       if (homeTab !== 'mine' && homeTab !== '@me' && !groupById(homeTab)) homeTab = 'mine';
       if (!match()) renderHome(); sRedraw();
@@ -1689,11 +1689,36 @@
   }
   /* After a change the page is drawn again, unless it has been left in the meantime. */
   function regroup(id) { if (setOpen() ? setHas('g:' + id) : !$('modalScrim').hidden) openGroup(id); }
+  /* Deleting a group: it disappears at once, but is only deleted for everyone when its Undo has ended.
+     Noted on this device too, so a tab closed in those seconds still deletes it the next time. */
+  var grpGone = [];
+  function goneKey() { return 'ml:gdel:' + S.uid; }
+  function goneNote(id, on) {
+    try { var l = JSON.parse(localStorage.getItem(goneKey()) || '[]').filter(function (x) { return x.id !== id; }); if (on) l.push({ id: id, at: Date.now() }); if (l.length) localStorage.setItem(goneKey(), JSON.stringify(l)); else localStorage.removeItem(goneKey()); } catch (e) {}
+  }
+  function lateGone() {
+    var l = []; try { l = JSON.parse(localStorage.getItem(goneKey()) || '[]'); } catch (e) {}
+    l.forEach(function (x) { if (Date.now() - x.at < 60000 || grpGone.some(function (y) { return y.id === x.id; })) return; var g = groupById(x.id); if (g && g.owner) hideGroup(g); else goneNote(x.id); });
+  }
+  function hideGroup(g, undo) {
+    var at = Math.max(0, groups.indexOf(g)), uid = S.uid, tab = homeTab; grpGone.push(g); goneNote(g.id, true);
+    groups = groups.filter(function (x) { return x.id !== g.id; }); if (homeTab === g.id) homeTab = 'mine';
+    function back() { grpGone = grpGone.filter(function (x) { return x !== g; }); goneNote(g.id); if (!groupById(g.id)) groups.splice(Math.min(at, groups.length), 0, g); if (homeTab === 'mine') homeTab = tab; renderAll(); sRedraw(); }
+    renderAll(); if (setHas('g:' + g.id)) openGroups();
+    var over = false; if (undo) { toast('Group deleted', 'Undo', function () { over = true; back(); }); toast.grp = g; }
+    (async function () {
+      while (undo && !over && toast.grp === g && !$('toast').hidden) await new Promise(function (ok) { setTimeout(ok, 200); });
+      if (over || S.uid !== uid) return; var r = await groupCall('delete_group', { gid: g.id }); if (S.uid !== uid) return;
+      if (!r.ok) { back(); toast('Could not delete ' + g.name + '. Check your connection.'); return; }
+      S.matches.forEach(function (x) { if (x.group_ids) x.group_ids = x.group_ids.filter(function (y) { return y !== g.id; }); });
+      goneNote(g.id); delete grpLogs[g.id]; await fetchGroups(); grpGone = grpGone.filter(function (x) { return x !== g; }); renderAll();
+    })();
+  }
   async function dropGroup(g) {
+    if (g.owner) { hideGroup(g, true); return true; }
     var me = g.members.filter(function (u) { return u.me; })[0];
-    var r = g.owner ? await groupCall('delete_group', { gid: g.id }) : await groupCall('remove_group_member', { gid: g.id, uid: me && me.id });
+    var r = await groupCall('remove_group_member', { gid: g.id, uid: me && me.id });
     if (!r.ok) { toast('That did not work. Check your connection.'); return false; }
-    if (g.owner) S.matches.forEach(function (x) { if (x.group_ids) x.group_ids = x.group_ids.filter(function (y) { return y !== g.id; }); });
     delete grpLogs[g.id]; if (homeTab === g.id) homeTab = 'mine';
     await fetchGroups(); renderAll(); if (setHas('g:' + g.id)) openGroups(); return true;
   }
@@ -1747,7 +1772,7 @@
       plain(); mem.appendChild(row);
     });
     var people = [g.owner ? gsec('Group name', '', nameRow(g.name, async function (n) { if (!await renameGroup(id, n)) return false; await fetchGroups(); regroup(id); return true; }, true)) : null,
-      g.owner ? gsec('Invite users (max ' + GROUP_MAX + ')', '', inv) : null], list = gsec(g.members.length + (g.members.length === 1 ? ' member' : ' members') + ' (max ' + GROUP_MAX + ')', 'fill', mem);
+      g.owner ? gsec('Invite users (max ' + GROUP_MAX + ')', '', inv) : null], list = gsec(g.members.length + (g.members.length === 1 ? ' member' : ' members'), 'fill', mem);
     if (setOpen()) { sPage('g:' + id, g.name, function () { return people.concat(list, h('div', { class: 'sbot' }, sSect('', dropRow(g)))); }, { cls: 'gpage' }); return; }
     groupModal(g.name, people.concat(list),
       [h('button', { class: 'btn backb', text: 'Back', onclick: function () { var b = grpBack; grpBack = null; if (b) b(); else openGroups(); } }), h('button', { class: 'btn primary', text: 'Done', onclick: closeModal })]);
