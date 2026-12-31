@@ -70,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 353;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 354;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3736,9 +3736,15 @@
       var more = !locked && !adding && list.length < HK_MAX ? h('button', { class: 'btn hkadd', type: 'button', text: '+ Add hotkey', onclick: function () {
         adding = true; sRedraw(); var all = document.querySelectorAll('.hkgrid input'); if (all.length) all[all.length - 1].focus();
       } }) : null;
+      var std = eventDefaults(sp).map(function (d) { return d[1]; }).join('|') === list.map(function (x) { return String(x.n).trim().toLowerCase(); }).join('|');
+      var back = h('button', { class: 'btn quiet hkback', type: 'button', text: 'Reset to defaults', disabled: locked || (std && !adding), onclick: function () {
+        var was = list.map(function (x) { return { n: x.n, r: x.r }; }); adding = false;
+        save(eventDefaults(sp).map(function (d) { return { n: d[1], r: d[0] }; })); sRedraw();
+        if (!std) toast('Hotkeys reset', 'Undo', function () { var m2 = match(); if (m2 && !m2.ended_at && kickedOff(m2)) return; save(was); sRedraw(); });
+      } });
       return [sSect.apply(null, [''].concat([[true, 'On'], [false, 'Off']].map(function (o) {
         var on = !!settings().useHk === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ useHk: o[0] }); renderAll(); sRedraw(); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
-      }))), h('section', { class: 'ssec' + (locked ? ' locked' : settings().useHk ? '' : ' faded') }, h('div', { class: 'label', text: locked ? 'Locked during a match' : 'Edit' }), h.apply(null, ['div', { class: 'hkgrid' }].concat(rows)), more)];
+      }))), h('section', { class: 'ssec' + (locked ? ' locked' : settings().useHk ? '' : ' faded') }, h('div', { class: 'label', text: locked ? 'Locked during a match' : 'Edit' }), h.apply(null, ['div', { class: 'hkgrid' }].concat(rows)), more, back)];
     }, { sig: function () { return [!!settings().useHk, adding, own('hkl', sp) ? hotList(sp).map(function (x) { return x.n; }).join('|') : '', hotList(sp).length].join(','); } });
   }
   /* What New match starts with. It can still be changed there for each match. */
