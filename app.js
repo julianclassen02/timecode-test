@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 369;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 370;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3174,7 +3174,7 @@
     hs.appendChild(h('div', { class: 'hbar' },
       h('span', { class: 'hname' }, (S.profile && S.profile.display_name) || '', (readUsageCache() || {}).admin ? h('span', { class: 'hadm', text: ' \u00b7 admin' }) : null),
       h('button', { class: 'tcw', type: 'button', 'aria-label': 'Sync timecode', onclick: openSync }, h('span', { class: 'hclock', id: 'homeTc' }), syncHint()),
-      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), !TOUCH || !rugbyOn() ? null : h('button', { class: 'iconbtn', id: 'sportBtn', 'aria-label': 'Sport: ' + sportName(settings().sport), title: sportName(settings().sport), onclick: function () { openSettings(); openSport(true); } }, sIcon(settings().sport)), h('button', { class: 'iconbtn', id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
+      h('span', { class: 'hbtns' }, h('button', { class: 'iconbtn', 'aria-label': 'Notes', title: 'Notes (Esc)', onclick: function () { if (notesOpen()) closeNotes(); else openNotes(); } }, noteIcon()), !TOUCH || !rugbyOn() ? null : h('button', { class: 'iconbtn', id: 'sportBtn', 'aria-label': 'Sport: ' + sportName(settings().sport), title: sportName(settings().sport), onclick: function () { openSport(true); } }, sIcon(settings().sport)), h('button', { class: 'iconbtn', id: 'gearBtn', 'aria-label': 'Settings', title: 'Settings', onclick: openSettings }, gearIcon()))));
     var wrap = h('div', { class: 'hwrap' });
     wrap.appendChild(h('button', { class: 'newcard', onclick: openNewMatch },
       (function () { var s = h('span', { class: 'ncplus', 'aria-hidden': 'true' }); s.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 2v16M2 10h16"/></svg>'; return s; })(),
@@ -3744,8 +3744,9 @@
   function sDrop(key) { sStack.forEach(function (l, i) { if (l.key === key && i && i < sStack.length - 1) { l.el.onscroll = null; l.el.remove(); l.dim.remove(); sStack.splice(i, 1); } }); }
   function sRedraw() { if (setOpen()) sStack.slice().forEach(function (l) { if (l.o.sig && l.o.sig() !== l.sig) sFill(l); }); }
 
+  function showSettings() { var sc = $('settingsScrim'); sStack = []; $('settings').textContent = ''; sc.classList.remove('gone'); sc.hidden = false; }
   function openSettings() {
-    var sc = $('settingsScrim'); sStack = []; $('settings').textContent = ''; sc.classList.remove('gone'); sc.hidden = false;
+    showSettings();
     sPage('root', 'Settings', settingsRoot, { sig: function () { var a = readUsageCache() || {}; return JSON.stringify([planLine(), a.admin, a.remaining_usd, groups.length, themeChoice(), effTheme(), settings().useHk, settings().sport, own('def', settings().sport).comp, S.profile && S.profile.display_name]); } });
     fetchUsage(); loadDoc('terms'); loadDoc('privacy');
   }
@@ -3791,8 +3792,9 @@
       return [box];
     }, { sig: function () { var d = docs[id]; return !d ? 'no' : d.wait ? 'wait' : 'yes'; } });
   }
-  /* quick: opened with the ball on the main page, so a choice closes Settings again */
+  /* quick: opened with the ball on the main page. Only this page slides in, without Settings under it, and a choice or going back closes it. */
   function openSport(quick) {
+    if (quick) showSettings();
     sPage('sport', 'Sport', function () {
       return [sSect.apply(null, [''].concat([['football', 'Football'], ['rugby', 'Rugby union']].map(function (o) {
         var on = settings().sport === o[0]; return h('button', { class: 'srow go plain', type: 'button', 'aria-pressed': String(on), onclick: function () { setSettings({ sport: o[0] }); if (!match()) renderHome(); sRedraw(); if (quick) setTimeout(closeSettings, 160); } }, h('span', { class: 'st', text: o[1] }), h('span', { class: 'sv' }), on ? planTick() : null);
