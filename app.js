@@ -70,7 +70,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 352;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 353;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -3078,8 +3078,6 @@
 
 
   /* ================= home screen (no match open) ================= */
-  /* Only the list scrolls; the wheel does so from anywhere on the start screen. */
-  $('homeScr').addEventListener('wheel', function (e) { var l = this.querySelector('.plist'); if (l && !l.contains(e.target) && !e.target.closest('.gtabs')) l.scrollTop += e.deltaMode ? e.deltaY * 18 : e.deltaY; }, { passive: true });
   function renderHome() {
     var on = !match(), app = $('app'), hs = $('homeScr');
     var tg = groupById(homeTab); if ((tg && !ofSport(tg)) || (homeTab === '@me' && !sharedLogs().length)) homeTab = 'mine';
