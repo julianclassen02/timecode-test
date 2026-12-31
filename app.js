@@ -69,7 +69,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 340;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 341;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1617,40 +1617,66 @@
     }, { sig: function () { return JSON.stringify([groups, invites, settings().sport]); } });
     fetchGroups();
   }
-  /* Nothing is saved until Create; what was typed is still there after going back. */
+  /* Enter after the name creates the group and its invite link; inviting before that creates it too. The page stays open for inviting. */
   function openNewGroup() {
-    if (!grpNew) grpNew = { name: '', typed: '', mails: [], all: false };
-    var d = grpNew; d.sport = settings().sport;
+    if (!grpNew || grpNew.id) grpNew = { name: '', typed: '', mails: [], all: false, id: null, link: '' };
+    var d = grpNew, busy = null; d.sport = settings().sport;
     var spb = h('div', { class: 'pside gsport', role: 'group', 'aria-label': 'Sport' }); ['football', 'rugby'].forEach(function (k) { spb.appendChild(h('button', { type: 'button', 'data-s': k, 'aria-pressed': String(d.sport === k), onclick: function () { d.sport = k; spb.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-s') === k)); }); } }, h('span', { text: sportName(k) }))); });
-    var inp = h('input', { class: 'gname', placeholder: 'Group name', maxlength: '40', 'aria-label': 'Group name', autocomplete: 'off', spellcheck: 'false', value: d.name });
+    var inp = h('input', { class: 'gname', placeholder: 'Group name', maxlength: '40', 'aria-label': 'Group name', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', value: d.name });
     var chips = h('div', { class: 'gchips' }), me = S.email.toLowerCase();
-    var line = emailLine('Add', function (e) { if (addMail(e)) { d.typed = ''; line.clear(); } }, GROUP_MAX), mail = line.firstChild;
-    line.appendChild(linkBtn(function () { if (!d.name.trim()) { toast('Enter a group name first'); inp.focus(); return; } create(true); }));
-    var mk = h('button', { class: 'btn primary', text: 'Create', disabled: !d.name.trim(), onclick: function () { create(); } });
-    function addMail(e) { if (e === me) { toast('You are in the group already'); return false; } if (d.mails.indexOf(e) < 0) d.mails.push(e); drawChips(); return true; }
-    function drawChips() {
+    var line = emailLine('Add', add), mail = line.firstChild; mail.placeholder = 'By email address';
+    var url = h('input', { class: 'gurl', readonly: true, 'aria-label': 'Invite link', placeholder: linkUrl('\u2026').replace(/^https?:\/\//, ''), onclick: function () { url.select(); } });
+    var lb = h('button', { class: 'btn primary', text: 'Invite link', title: 'Copy the invite link', onclick: async function () {
+      if (!await make()) return;
+      if (!d.link) { lb.disabled = true; await getLink(); draw(); }
+      if (!d.link) { toast('Could not make the link. Check your connection.'); return; }
+      try { await navigator.clipboard.writeText(linkUrl(d.link)); toast('Link copied'); } catch (e) { toast('Press Invite link to copy it'); }
+    } });
+    async function getLink() { var t = await groupCall('group_link', { gid: d.id, make: true }); if (t.ok && t.data) d.link = t.data; }
+    function draw() {
+      var named = !!d.name.trim(); inp.readOnly = !!d.id; inp.classList.toggle('set', !!d.id);
+      spb.querySelectorAll('button').forEach(function (b) { b.disabled = !!d.id; });
+      url.value = d.link ? linkUrl(d.link).replace(/^https?:\/\//, '') : ''; url.disabled = !d.link; lb.disabled = !named;
       chips.textContent = ''; chips.hidden = !d.mails.length;
-      d.mails.forEach(function (e) { chips.appendChild(h('span', { class: 'gchip' }, h('span', { text: e }), h('button', { 'aria-label': 'Remove ' + e, title: 'Remove', text: '\u00d7', onclick: function () { d.mails = d.mails.filter(function (x) { return x !== e; }); drawChips(); } }))); });
+      d.mails.forEach(function (e) { chips.appendChild(h('span', { class: 'gchip' }, h('span', { text: e }), h('button', { 'aria-label': 'Cancel invite to ' + e, title: 'Cancel invite', text: '\u00d7', onclick: async function (ev) {
+        ev.currentTarget.disabled = true; var r = await groupCall('cancel_invite', { gid: d.id, mail: e }); if (!r.ok) toast('Could not cancel it. Check your connection.'); else { d.mails = d.mails.filter(function (x) { return x !== e; }); fetchGroups(); }
+        draw();
+      } }))); });
       chips.scrollTop = chips.scrollHeight;
     }
-    async function create(link) {
-      var name = d.name.replace(/\s+/g, ' ').trim(); if (!name || mk.disabled) return; if (noShare()) return;
-      if (mail.value.trim()) { if (!line.take()) { toast('Check the email address'); mail.focus(); return; } if (!addMail(line.take())) return; d.typed = mail.value = ''; }
-      mk.disabled = true; var n = d.mails.length;
-      var r = await groupCall('create_group', { gname: name, everyone_admin: d.all, mails: d.mails, gsport: d.sport });
-      if (!r.ok) { mk.disabled = false; toast(/too_many/.test(r.why) ? 'You have reached 20 groups' : /bad_email/.test(r.why) ? 'Check the email addresses' : /full/.test(r.why) ? 'A group can have up to 50 people' : 'Could not create the group. Check your connection.'); return; }
-      if (n) mailInvites(r.data); var sw = goSport(d);
-      if (link) {
-        var t = await groupCall('group_link', { gid: r.data, make: true }); grpNew = null; await fetchGroups(); if (!setHas('newgroup')) return; openGroup(r.data); setTimeout(function () { sDrop('newgroup'); }, 520);
-        if (t.ok) copyLink(t.data, name + ' created, link copied' + sw); else toast(name + ' created. Could not make the link, try again.'); return;
-      }
-      grpNew = null; await fetchGroups(); if (setHas('newgroup')) openGroups(); toast(name + ' created' + (n ? ', ' + n + ' invited' : '') + sw);
+    /* true once the group exists; a second press while it is being created waits for the same one */
+    function make() {
+      if (d.id) return Promise.resolve(true);
+      if (!d.name.trim()) { toast('Enter a group name first'); inp.focus(); return Promise.resolve(false); }
+      if (!busy) { busy = create(); busy.then(function () { busy = null; }); } return busy;
     }
-    inp.addEventListener('input', function () { d.name = inp.value; mk.disabled = !inp.value.trim(); });
-    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); mail.focus(); } });
+    async function create() {
+      if (noShare()) return false;
+      var name = d.name.replace(/\s+/g, ' ').trim(); inp.readOnly = true; lb.disabled = true;
+      var r = await groupCall('create_group', { gname: name, everyone_admin: d.all, mails: [], gsport: d.sport });
+      if (!r.ok) { draw(); toast(/too_many/.test(r.why) ? 'You have reached 20 groups' : 'Could not create the group. Check your connection.'); return false; }
+      d.id = r.data; d.name = inp.value = name; var sw = goSport(d); await getLink(); draw(); toast(name + ' created' + sw); await fetchGroups(); return true;
+    }
+    async function add(to, b) {
+      if (to === me) { toast('You are in the group already'); return; }
+      if (d.mails.indexOf(to) >= 0) { d.typed = ''; line.clear(); return; }
+      b.disabled = true; if (!await make()) { b.disabled = false; return; }
+      var r = await groupCall('invite_to_group', { gid: d.id, mail: to });
+      if (!r.ok) { b.disabled = false; toast(/bad_email/.test(r.why) ? 'Check the email address' : /full/.test(r.why) ? 'This group is full' : 'Could not send the invite. Check your connection.'); return; }
+      d.mails.push(to); d.typed = ''; line.clear(); draw(); toast('Invited ' + to); mailInvites(d.id); fetchGroups();
+    }
+    inp.addEventListener('input', function () { d.name = inp.value; draw(); });
+    inp.addEventListener('keydown', async function (e) { if (e.key !== 'Enter') return; e.preventDefault(); if (d.id || !d.name.trim()) return; if (TOUCH) inp.blur(); if (await make() && setHas('newgroup')) ready(mail); });
     mail.value = d.typed; mail.dispatchEvent(new Event('input')); mail.addEventListener('input', function () { d.typed = mail.value; });
-    drawChips();
-    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', inp), rugbyOn() ? gsec('Sport', '', spb) : null, gsec('Invite people', '', line, chips, adminBox(d.all, function (v) { d.all = v; })), h('div', { class: 'sfoot' }, mk)]; });
+    draw();
+    var adm = adminBox(d.all, async function (v, box) {
+      if (busy) await busy; if (!d.id) { d.all = v; return; }
+      box.disabled = true; var r = await groupCall('set_group_admins', { gid: d.id, everyone: v }); box.disabled = false;
+      if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; } d.all = v; fetchGroups();
+    });
+    sPage('newgroup', 'Create new group', function () { return [gsec('Group name', '', inp), rugbyOn() ? gsec('Sport', '', spb) : null,
+      gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, line, url, lb, chips)),
+      h('div', { class: 'gadmin' }, adm, h('p', { class: 'gnote', text: 'Admins can invite and remove users. Only you can delete the group.' }))]; });
     ready(inp);
   }
   /* After a change the page is drawn again, unless it has been left in the meantime. */
