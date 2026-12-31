@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 365;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 366;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -255,7 +255,7 @@
         }
         if (res.error) {
           if (retryable(res)) { setSync(true); retryT = setTimeout(flush, 4000); return; }
-          toast('Could not save a change: ' + res.error.message);
+          console.warn('Not saved:', res.error.message); toast('One change could not be saved. Check your last entries.');
         }
         /* only what was just sent comes off the list: a newer version added meanwhile stays and goes next */
         var at = outbox.indexOf(o); if (at >= 0) outbox.splice(at, 1); saveOutbox();
@@ -469,7 +469,7 @@
         if (pass.length < 6) { err.textContent = PASS_SHORT; return; }
         var r = await sb.auth.signUp({ email: email, password: pass, options: { data: { access_code: PAID ? undefined : code, promo_code: PAID ? code : undefined, join_token: linkToken() || undefined, ref_code: refToken() || undefined, display_name: first + ' ' + last }, emailRedirectTo: location.origin + location.pathname } });
         if (r.error && (joinMail || linkToken()) && !PAID && /database error|access_code/i.test(r.error.message)) { var viaLink = !joinMail; joinMail = ''; dropLink(); renderAuth(); err.textContent = viaLink ? 'That link no longer works. Enter an access code.' : 'No open invite for this email. Enter an access code.'; $('aCode').focus(); return; }
-        if (r.error) { err.textContent = /database error|access_code/i.test(r.error.message) ? (PAID ? (code ? 'Invalid promo code' : 'Could not create the account. Try again.') : 'Invalid access code') : /email/i.test(r.error.message) && /valid|format/i.test(r.error.message) ? 'Invalid email' : r.error.message; return; }
+        if (r.error) { err.textContent = /database error|access_code/i.test(r.error.message) ? (PAID ? (code ? 'Invalid promo code' : 'Could not create the account. Try again.') : 'Invalid access code') : /email/i.test(r.error.message) && /valid|format/i.test(r.error.message) ? 'Invalid email' : authWhy(r.error); return; }
         if (!r.data.session) {
           if (r.data.user && r.data.user.identities && !r.data.user.identities.length) { err.textContent = 'An account with this email already exists.'; return; }
           refOpened = false; showInbox(email); return;
@@ -477,9 +477,9 @@
       } else {
         var r2 = await sb.auth.signInWithPassword({ email: email, password: pass });
         if (r2.error && /not confirmed/i.test(r2.error.message)) { showInbox(email); return; }
-        if (r2.error) { err.style.color = ''; err.textContent = r2.error.message === 'Invalid login credentials' ? 'Wrong email or password.' : r2.error.message; }
+        if (r2.error) { err.style.color = ''; err.textContent = r2.error.message === 'Invalid login credentials' ? 'Wrong email or password.' : authWhy(r2.error); }
       }
-    } finally { go.disabled = false; }
+    } catch (x) { err.textContent = authWhy(x); } finally { go.disabled = false; }
   }
 
   /* Signs out this browser only. If the server refuses (the login was already ended elsewhere) or is out of reach, the saved login is cleared here anyway. */
@@ -3950,7 +3950,7 @@
   function resetIn(iso) { var n = daysToReset(iso); return 'in ' + n + ' day' + (n === 1 ? '' : 's'); }
   function readErrorText(e) {
     var c = e && e.message;
-    return c === 'no_key' ? 'Screenshot reading needs the Anthropic key in Supabase' : c === 'rate_limited' ? 'Busy, try again in a moment' : c === 'no_sessions' ? 'No sessions left' : c === 'monthly_limit' ? 'Too many lineup uploads this month. Limit resets ' + resetIn() + '.' : 'Could not read that screenshot';
+    return c === 'no_key' ? 'This is not available right now. Try again later.' : c === 'rate_limited' ? 'Busy, try again in a moment' : c === 'no_sessions' ? 'No sessions left' : c === 'monthly_limit' ? 'Too many lineup uploads this month. Limit resets ' + resetIn() + '.' : 'Could not read that screenshot';
   }
   /* Puts read lineups on a match. Only teams that actually came back with players are replaced; the other side is left alone.
      A single team goes to the side whose name matches, otherwise to its own position (first = home). */
