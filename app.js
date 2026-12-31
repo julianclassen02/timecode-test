@@ -54,15 +54,17 @@
     var t = $('toast'); t.textContent = ''; t.className = 'toast' + (actionLabel ? ' undo' : '');
     t.style.left = t.style.bottom = t.style.width = t.style.maxWidth = '';
     if (anchor) { var r = anchor.getBoundingClientRect(); t.style.left = (r.left + r.width / 2) + 'px'; t.style.bottom = '18px'; t.style.maxWidth = (r.width - 24) + 'px'; }
-    else if (setOpen() && $('modalScrim').hidden) { var w = $('settings').offsetWidth; t.style.left = (window.innerWidth - w / 2) + 'px'; t.style.width = 'max-content'; t.style.maxWidth = (w - 32) + 'px'; }  /* in the middle of the Settings panel */
+    else if (setOpen() && $('modalScrim').hidden) { var w = $('settings').offsetWidth; t.style.left = (window.innerWidth - w / 2) + 'px'; t.style.width = 'max-content'; t.style.maxWidth = (w - 32) + 'px'; if (sStack.length && sStack[sStack.length - 1].o.cls === 'gpage') t.style.bottom = '104px'; }  /* clear of Delete group; in the middle of the Settings panel */
     if (msg) t.appendChild(h('span', { text: msg }));
     if (actionLabel) {
       t.appendChild(h('button', { text: actionLabel, onclick: function () { t.hidden = true; action(); } }));
       var ns = 'http://www.w3.org/2000/svg', sv = document.createElementNS(ns, 'svg'), rc = document.createElementNS(ns, 'rect');
       sv.setAttribute('class', 'ring'); rc.setAttribute('rx', '8'); rc.setAttribute('pathLength', '100'); sv.appendChild(rc); t.appendChild(sv);
     }
-    toast.page = actionLabel && !anchor && setOpen() && $('modalScrim').hidden ? sStack[sStack.length - 1] : null;
-    toast.box = actionLabel && !$('modalScrim').hidden ? $('modal') : null;  /* closing that window ends its Undo */
+    toast.dels = null; toast.line = false; toast.act = !!actionLabel;
+    /* a message ends with the Settings page or window it was shown on */
+    toast.page = !anchor && setOpen() && $('modalScrim').hidden ? sStack[sStack.length - 1] : null;
+    toast.box = !$('modalScrim').hidden ? $('modal') : null;
     t.hidden = false; clearTimeout(toast.t);
     toast.t = setTimeout(function () { t.hidden = true; }, actionLabel ? 10000 : 3500);
   }
@@ -72,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 357;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 358;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -628,8 +630,9 @@
     return !r.error ? '' : /invalid login|invalid_credentials/i.test(r.error.message + r.error.code) ? 'Wrong password.' : authWhy(r.error);
   }
   function changePass() {
-    accountForm('Change password', '', [['acPass', 'Current password', 'password', 'current-password'], ['acNew', 'New password', 'password', 'new-password']], 'Save', false, async function (v) {
+    accountForm('Change password', '', [['acPass', 'Current password', 'password', 'current-password'], ['acNew', 'New password', 'password', 'new-password'], ['acNew2', 'Confirm new password', 'password', 'new-password']], 'Save', false, async function (v) {
       if (v[0] && v[1].length < 6) return PASS_SHORT;
+      if (v[0] && v[1] !== v[2]) return 'The new passwords don\u2019t match.';
       var w = await wrongPass(v[0]); if (w) return w;
       var r = await sb.auth.updateUser({ password: v[1] }); if (r.error) return authWhy(r.error);
       openAccount(); toast('Password changed');
@@ -1123,6 +1126,7 @@
     return h('div', { class: 'nmteam' }, sw, inp, pop);
   }
   function openNewMatch() {
+    if (toast.act) $('toast').hidden = true;  /* the Undo of the last match ends here */
     if (sessLeft() === 0) { noSessions(); fetchUsage(); return; }
     if (credits()) otherLive().then(function (o) { if (o) openGuard(openNewMatch); });
     var sp = settings().sport, df = own('def', sp), d = { id: uuid(), sport: sp, competition: df.comp || '', has_et: !!df.et, has_pens: !!df.pens, ct: DEF_CT.slice(), shots: [], read: { status: 'idle' } };
@@ -1284,6 +1288,7 @@
   }
   function photosOnly(list) { return Array.prototype.filter.call(list || [], function (f) { return f && (!f.type || /^image\//.test(f.type)); }); }
   function startScan(files) {
+    if (toast.act) $('toast').hidden = true;
     if (noScan()) return; if (files) openScan(files); else pickPhotos(openScan);
   }
   /* A page as a JPEG no longer than 2000 px: the size that is sent, shown and kept. */
@@ -1451,16 +1456,22 @@
     }), (kept && kept.p) || [], false);
   }
   function openCheck(m, rows, pics, fresh) {
-    var gone = [], dirty = fresh, cur = null, list = h('div', { class: 'sum sclist' }), pill = h('button', { class: 'tochk', type: 'button', onclick: next }), save = h('button', { class: 'btn sm primary', text: 'Save', onclick: keep });
+    var gone = [], dirty = fresh, cur = null, typing = null, list = h('div', { class: 'sum sclist' }), pill = h('button', { class: 'tochk', type: 'button', onclick: next }), save = h('button', { class: 'btn sm primary', text: 'Save', onclick: keep });
     var body = h('div', { class: 'scn' }, list);
     openModal('', body); var mod = $('modal'), x = mod.querySelector('.mh button'); mod.className = 'modal big sumodal scmodal nmmodal' + (isRugby(m) ? ' nomin' : '');
     [0, 1].forEach(function (i) { mod.style.setProperty(i ? '--away' : '--home', ctColor(teamCt(m, i))); });
-    var xb = h('button', { class: 'btn quiet xbtn', 'aria-label': 'Close', text: '\u00d7', onclick: function () { if (!dirty) { closeModal(); return; } if (ask.hidden) { shut(); ask.hidden = false; } else ask.hidden = true; } }); x.replaceWith(xb); xb.before(h('span', { class: 'sumtools' }, pill, save));
+    var xb = h('button', { class: 'btn quiet xbtn', 'aria-label': 'Close', text: '\u00d7', onclick: leaveCheck }); x.replaceWith(xb); mod.leave = leaveCheck; mod.unsaved = function () { return dirty || !!(typing && typing.changed()); }; xb.before(h('span', { class: 'sumtools' }, pill, save));
     var ask = h('div', { class: 'scask', hidden: true }, h('span', { text: fresh ? 'Discard this scan?' : 'Discard your changes?' }), h('span', { class: 'pqb' }, h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: function () { ask.hidden = true; } }), h('button', { class: 'btn sm danger', text: 'Discard', onclick: closeModal }))); body.before(ask);
+    function leaveCheck() {
+      if (typing && typing.changed()) { dirty = true; settle(); }
+      if (!dirty) { closeModal(); return; } if (ask.hidden) { shut(); ask.hidden = false; } else ask.hidden = true;
+    }
+    /* What is typed in an open box counts without pressing Done. False if it can't be used, such as a wrong timecode. */
+    function settle() { return !typing || !typing.changed() || typing.done(); }
     function left() { return rows.reduce(function (n, r) { return n + Object.keys(r.un).length; }, 0); }
     function next() { var u = list.querySelector('.unk'); if (u) u.closest('button').click(); }
     function draw() {
-      var o = scanEvents(m, rows), at = list.scrollTop, n = left(); list.textContent = ''; cur = null; body.classList.remove('typing');
+      var o = scanEvents(m, rows), at = list.scrollTop, n = left(); list.textContent = ''; cur = typing = null; body.classList.remove('typing');
       mod.querySelector('.mh h2').textContent = m.home + ' ' + L.scoreText(o.score) + ' ' + m.away; pill.hidden = !n; pill.textContent = n + ' to check';
       rows.forEach(function (r, i) {
         var e = o.events[i], cell = function (f, cls, text, name) { return h('button', { type: 'button', class: 'scc ' + cls, 'data-f': f, 'aria-label': name + (text ? ': ' + text : '') + (r.un[f] ? ', unclear' : ''), onclick: function (ev) { edit(r, f, ev.currentTarget, name); } }, f === 'n' && (e.team === 0 || e.team === 1) ? h('span', { class: 'dot t' + e.team }) : null, h('span', { class: r.un[f] ? 'unk' : '', text: text || '\u00a0' })); };
@@ -1471,24 +1482,26 @@
       if (!PHONE) list.prepend(h('div', { class: 'lh' }, h('span', { text: 'Timecode' }), h('span', { text: 'Min' }), h('span', { text: 'Name' }), h('span', { text: 'Description' }), h('span', { text: 'Clip' }), h('span')));
       list.scrollTop = at;
     }
-    function shut() { var p = list.querySelector('.scpop'); if (p) p.remove(); if (cur) cur.classList.remove('on'); cur = null; body.classList.remove('typing'); }
+    function shut() { var p = list.querySelector('.scpop'); if (p) p.remove(); if (cur) cur.classList.remove('on'); cur = typing = null; body.classList.remove('typing'); }
     function edit(r, f, el, name) {
-      var was = cur === el; shut(); if (was) return;
+      var was = cur === el; if (!settle()) return; shut(); if (was) return;
+      if (!el.isConnected) { var at = list.querySelector('[data-id="' + r.id + '"]'); el = at && at.querySelector('[data-f="' + f + '"]'); if (!el) return; }
       ask.hidden = true; cur = el; el.classList.add('on');
       var val = f === 't' ? r.t : r[f], num = f === 't' || f === 'c', inp = h('input', { class: 'scin' + (num ? ' mono' : ''), value: val, 'aria-label': name, autocomplete: 'off', autocapitalize: f === 'n' ? 'words' : 'off', spellcheck: 'false', enterkeyhint: 'done' });
       if (num && (f === 't' || /^[\d?\s]*$/.test(val))) inp.inputMode = 'numeric';
       function done() {
         var v = inp.value.trim(), tc;
-        if (f === 't' && v) { tc = L.parseTC(v); if (v.indexOf('?') < 0 && tc == null || v.replace(/\D/g, '').length < 6 && v.indexOf('?') < 0) { toast('Enter the timecode as 20:22:37'); return; } if (tc != null) v = tcShort(tc); }
+        if (f === 't' && v) { tc = L.parseTC(v); if (v.indexOf('?') < 0 && tc == null || v.replace(/\D/g, '').length < 6 && v.indexOf('?') < 0) { toast('Enter the timecode as 20:22:37'); return false; } if (tc != null) v = tcShort(tc); }
         dirty = dirty || v !== val || r.un[f]; r[f] = v;
         if ((f === 't' || f === 'c') && v.indexOf('?') >= 0) r.un[f] = 1; else delete r.un[f];
         if (f === 'n' && v !== val) { r.team = null; placeName(r, m); }
-        draw();
+        draw(); return true;
       }
+      typing = { done: done, changed: function () { return inp.value.trim() !== val; } };
       inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(); } else if (e.key === 'Escape') shut(); });
       var p = pics[r.b ? r.b[0] : 0], crop = null, row = el.closest('.lr');
       var pop = h('div', { class: 'scpop' }, p ? (crop = h('div', { class: 'sccrop' }, h('div', { class: 'scim' }, h('img', { src: p.src, alt: '' })))) : null, h('div', { class: 'scline' }, inp, h('button', { class: 'btn primary', type: 'button', text: 'Done', onclick: done })),
-        h('button', { class: 'scdel', type: 'button', text: 'Delete row', onclick: function () { var i = rows.indexOf(r); rows.splice(i, 1); if (r.src) gone.push(r.id); dirty = true; draw(); toast('Row deleted', 'Undo', function () { rows.splice(i, 0, r); gone = gone.filter(function (g) { return g !== r.id; }); if (mod.contains(list)) draw(); }); } }));
+        h('button', { class: 'scdel', type: 'button', text: 'Delete row', onclick: function () { var i = rows.indexOf(r); rows.splice(i, 1); if (r.src) gone.push(r.id); dirty = true; draw(); toastDeleted(function () { rows.splice(i, 0, r); gone = gone.filter(function (g) { return g !== r.id; }); if (mod.contains(list)) draw(); }); } }));
       row.after(pop); body.classList.add('typing');
       if (crop) {  /* that part of the photo, larger, with the line marked. It can be dragged any way, as the line's place is only the reader's estimate. */
         var im = crop.firstChild, W = crop.clientWidth * (PHONE ? 1.7 : 1.15), H = W * p.h / p.w; im.style.width = W + 'px'; im.style.height = H + 'px';
@@ -1503,6 +1516,7 @@
       var up = function () { if (list.contains(pop)) list.scrollTop = row.offsetTop - list.offsetTop - 6; }; up(); setTimeout(up, 350);
     }
     async function keep() {
+      if (!settle()) return;
       if (!rows.length) { toast('Nothing to save'); return; }
       save.disabled = true; var o = scanEvents(m, rows), n = left(), boxes = {}; rows.forEach(function (r) { if (r.b) boxes[r.id] = r.b; });
       await scanKeep(m.id, n && pics.length ? { b: boxes, p: pics.map(function (p) { return { src: p.src, w: p.w, h: p.h, x: p.x }; }), u: S.uid } : null);
@@ -1589,7 +1603,6 @@
   }
   function groupModal(title, body, footer) { var b = h('div', { class: 'mb grpb' }); body.forEach(function (x) { if (x) b.appendChild(x); }); openModal(title, b, footer); $('modal').classList.add('grpm'); }
   function gsec(title, cls) { var x = h('div', { class: 'grpsec' + (cls ? ' ' + cls : '') }, h('div', { class: 'label', text: title })); for (var i = 2; i < arguments.length; i++) if (arguments[i]) x.appendChild(arguments[i]); return x; }
-  function adminBox(on, change) { return h('label', { class: 'gadm' }, h('input', { type: 'checkbox', class: 'switch', checked: on, onchange: function (e) { change(e.target.checked, e.target); } }), 'Make everyone an admin'); }
   function linkUrl(t) { return location.origin + location.pathname.replace(/index\.html$/, '') + '#group=' + t; }
   async function copyLink(t, said) { try { await navigator.clipboard.writeText(linkUrl(t)); toast(said || 'Link copied'); } catch (e) { toast('Press Invite link to copy it'); } }
   /* The same rows on Create new group and on a group's own page: a box with its button to the right. */
@@ -1612,7 +1625,6 @@
   }
   function linkBox() { var u = h('input', { class: 'gurl', readonly: true, 'aria-label': 'Invite link', placeholder: linkUrl('\u2026').replace(/^https?:\/\//, ''), onclick: function () { u.select(); } }); return u; }
   function linkBtn(go) { return h('button', { class: 'btn primary', text: 'Invite link', title: 'Copy the invite link', onclick: function (e) { go(e.currentTarget); } }); }
-  function adminSet(on, change) { return h('div', { class: 'gadmin' }, adminBox(on, change), h('p', { class: 'gnote', text: 'Admins can invite new users to the group. Only you can remove users and delete the group.' })); }
   var GROUP_MAX = 50;
   function emailLine(word, done) {
     var mail = h('input', { type: 'email', placeholder: 'Email address', 'aria-label': 'Email address', autocomplete: 'off', spellcheck: 'false' });
@@ -1629,14 +1641,14 @@
     grpBack = null; if (!setOpen()) openSettings();
     sPage('groups', 'Groups', function () {
       var gs = sportGroups();
-      return [sSect.apply(null, ['Your groups'].concat(gs.length ? gs.map(function (g) { return sRow('groups', g.name, g.members.length + (g.members.length === 1 ? ' member' : ' members'), function () { openGroup(g.id); }); }) : [h('div', { class: 'srow gnone', text: 'No groups yet' })])),
-        sSect('', sRow('plus', 'Create new group', '', function () { if (!noShare('Create groups with Pro')) openNewGroup(); }))];
+      return [sSect('', sRow('plus', 'Create new group', '', function () { if (!noShare('Create groups with Pro')) openNewGroup(); })),
+        sSect.apply(null, ['Your groups'].concat(gs.length ? gs.map(function (g) { return sRow('groups', g.name, g.members.length + (g.members.length === 1 ? ' member' : ' members'), function () { openGroup(g.id); }); }) : [h('div', { class: 'srow gnone', text: 'No groups yet' })]))];
     }, { sig: function () { return JSON.stringify([groups, settings().sport]); } });
     fetchGroups();
   }
   /* Create, next to the name, makes the group and its invite link and then turns into Edit. Inviting opens up once the group exists. */
   function openNewGroup() {
-    if (!grpNew || grpNew.id) grpNew = { name: '', all: false, id: null, link: '' };
+    if (!grpNew || grpNew.id) grpNew = { name: '', id: null, link: '' };
     var d = grpNew, busy = null; d.sport = settings().sport;
     var spb = h('div', { class: 'pside gsport', role: 'group', 'aria-label': 'Sport' }), off = [];
     ['football', 'rugby'].forEach(function (k) { spb.appendChild(h('button', { type: 'button', 'data-s': k, onclick: function () { d.sport = k; drawSport();
@@ -1652,7 +1664,7 @@
     async function getLink() { var t = await groupCall('group_link', { gid: d.id, make: true }); if (t.ok && t.data) d.link = t.data; }
     function draw() {
       var named = !!d.name.trim(); if (!d.id) { nm.btn.disabled = !named || !!busy; inp.readOnly = !!busy; }
-      drawSport(); off.forEach(function (x) { x.classList.toggle('goff', !d.id); x.inert = !d.id; });  /* inviting and admins open up after Create */
+      drawSport(); off.forEach(function (x) { x.classList.toggle('goff', !d.id); x.inert = !d.id; });  /* inviting opens up after Create */
       url.value = d.link ? linkUrl(d.link).replace(/^https?:\/\//, '') : ''; url.disabled = !d.link; lb.disabled = !d.id;
     }
     /* true once the group exists; a second press while it is being created waits for the same one */
@@ -1664,19 +1676,14 @@
     async function create() {
       if (noShare()) return false;
       var name = d.name.replace(/\s+/g, ' ').trim(); inp.readOnly = true; nm.btn.disabled = true;
-      var r = await groupCall('create_group', { gname: name, everyone_admin: d.all, mails: [], gsport: d.sport });
+      var r = await groupCall('create_group', { gname: name, everyone_admin: false, mails: [], gsport: d.sport });
       if (!r.ok) { busy = null; draw(); toast(/too_many/.test(r.why) ? 'You have reached 20 groups' : 'Could not create the group. Check your connection.'); return false; }
       d.id = r.data; d.name = name; nm.lock(name); var sw = goSport(d); await getLink(); draw(); toast(name + ' created' + sw); await fetchGroups(); return true;
     }
     inp.addEventListener('input', function () { if (d.id) return; d.name = inp.value; draw(); });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !d.id) { e.preventDefault(); if (TOUCH) inp.blur(); } });
     draw();
-    var adm = adminSet(d.all, async function (v, box) {
-      if (busy) await busy; if (!d.id) { d.all = v; return; }
-      box.disabled = true; var r = await groupCall('set_group_admins', { gid: d.id, everyone: v }); box.disabled = false;
-      if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; } d.all = v; fetchGroups();
-    });
-    off = [gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, url, lb)), adm]; draw();
+    off = [gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, url, lb))]; draw();
     sPage('newgroup', 'Create new group', function () { return [rugbyOn() ? gsec('Sport', '', spb) : null, gsec('Group name', '', nm)].concat(off); });
     ready(inp);
   }
@@ -1713,16 +1720,21 @@
       await fetchGroups(); regroup(id); copyLink(r.data);
     });
     var url = linkBox(); if (g.link) url.value = linkUrl(g.link).replace(/^https?:\/\//, ''); else url.disabled = true;
-    var ubox = h('div', { class: 'gub' + (g.link ? ' on' : '') }, url, g.link ? h('button', { class: 'hkx', type: 'button', 'aria-label': 'Turn off link', title: 'Turn off link', text: '\u00d7', onclick: async function (e) {
-      e.currentTarget.disabled = true; var r = await groupCall('group_link', { gid: id, make: false }); if (!r.ok) { toast('Could not turn it off. Check your connection.'); regroup(id); return; }
-      await fetchGroups(); regroup(id); toast('Link turned off');
-    } }) : null);
+    var ubox = h('div', { class: 'gub' + (g.link ? ' on' : '') }, url, g.link ? h('button', { class: 'hkx', type: 'button', 'aria-label': 'Turn off link', title: 'Turn off link', onclick: askLink }, sIcon('x', 'xi')) : null), inv = h('div');
+    function drawInv() { inv.className = 'ginv'; inv.textContent = ''; inv.appendChild(ubox); inv.appendChild(lb); } drawInv();
+    function askLink() {
+      var no = h('button', { class: 'btn sm quiet', text: 'Cancel', onclick: drawInv }), yes = h('button', { class: 'btn sm danger', text: 'Turn off', onclick: async function () {
+        yes.disabled = true; var r = await groupCall('group_link', { gid: id, make: false }); if (!r.ok) { toast('Could not turn it off. Check your connection.'); drawInv(); return; }
+        await fetchGroups(); regroup(id); toast('Link turned off');
+      } });
+      inv.className = 'gask'; inv.textContent = ''; inv.appendChild(h('span', { class: 'gn', text: 'Turn off this link?' })); inv.appendChild(h('span', { class: 'pqb' }, no, yes)); no.focus({ preventScroll: true });
+    }
     var mem = h('div', { class: 'glist' });
     g.members.forEach(function (u) {
       var row = h('div', { class: 'grow' });
       function plain() {
         row.textContent = ''; row.appendChild(h('span', { class: 'gn', text: u.name + (u.me ? ' (you)' : '') }));
-        if (u.owner || g.all_admin) row.appendChild(h('span', { class: 'gc', text: u.owner ? 'Owner' : 'Admin' }));
+        if (u.owner) row.appendChild(h('span', { class: 'gc', text: 'Owner' }));
         if (g.owner && !u.owner && !u.me) row.appendChild(h('button', { class: 'btn sm quiet', text: 'Remove', onclick: ask }));
       }
       function ask() {
@@ -1735,13 +1747,8 @@
       plain(); mem.appendChild(row);
     });
     var people = [g.owner ? gsec('Group name', '', nameRow(g.name, async function (n) { if (!await renameGroup(id, n)) return false; await fetchGroups(); regroup(id); return true; }, true)) : null,
-      g.admin ? gsec('Invite users (max ' + GROUP_MAX + ')', '', h('div', { class: 'ginv' }, ubox, lb)) : null,
-      g.owner ? adminSet(g.all_admin, async function (v, box) {
-        box.disabled = true; var r = await groupCall('set_group_admins', { gid: id, everyone: v }); box.disabled = false;
-        if (!r.ok) { box.checked = !v; toast('Could not change it. Check your connection.'); return; }
-        await fetchGroups(); regroup(id);
-      }) : null], list = gsec(g.members.length + (g.members.length === 1 ? ' member' : ' members') + ' (max ' + GROUP_MAX + ')', 'fill', mem);
-    if (setOpen()) { sPage('g:' + id, g.name, function () { return people.concat(list, sSect('', dropRow(g))); }); return; }
+      g.owner ? gsec('Invite users (max ' + GROUP_MAX + ')', '', inv) : null], list = gsec(g.members.length + (g.members.length === 1 ? ' member' : ' members') + ' (max ' + GROUP_MAX + ')', 'fill', mem);
+    if (setOpen()) { sPage('g:' + id, g.name, function () { return people.concat(list, h('div', { class: 'sbot' }, sSect('', dropRow(g)))); }, { cls: 'gpage' }); return; }
     groupModal(g.name, people.concat(list),
       [h('button', { class: 'btn backb', text: 'Back', onclick: function () { var b = grpBack; grpBack = null; if (b) b(); else openGroups(); } }), h('button', { class: 'btn primary', text: 'Done', onclick: closeModal })]);
   }
@@ -2313,6 +2320,7 @@
     $('stMin').textContent = st.minLabel && st.minLabel !== '-' ? st.minLabel : '';
   }
   function ensureStamp() {
+    endLineUndo();
     if (!comp.stamp) { var m = match(); comp.stamp = m ? L.stampAt(m.periods || {}, Date.now(), offset(), sportOf(match())) : null; }
     renderStamp();
   }
@@ -2326,6 +2334,14 @@
     markDup('');
     comp.stamp = null; comp.whoRef = null; whoMenu.hide(); whatMenu.hide(); renderStamp();
   }
+  /* Esc empties the line straight away; Undo puts it back with the timecode it had. */
+  function escLine() {
+    var v = [whoInp.value, whatInp.value, evsInp.value], st = comp.stamp, ref = comp.whoRef, id = S.matchId; clearComposer(); if (!v.join('').trim()) return;
+    toast('Line cleared', 'Undo', function () {
+      if (S.matchId !== id) return; whoInp.value = v[0]; whatInp.value = v[1]; evsInp.value = v[2]; comp.stamp = st; comp.whoRef = ref; renderStamp(); (v[2] ? evsInp : v[1] ? whatInp : whoInp).focus();
+    }); toast.line = true;
+  }
+  function endLineUndo() { if (toast.line) { toast.line = false; $('toast').hidden = true; } }  /* once the next line or the notes are begun */
   function whoItems(q) {
     var t = teams();
     return L.suggestWho(q, t).map(function (s) {
@@ -2399,7 +2415,7 @@
     whoInp.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowDown') { e.preventDefault(); whoMenu.move(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); whoMenu.move(-1); }
-      else if (e.key === 'Escape') { e.preventDefault(); clearComposer(); }
+      else if (e.key === 'Escape') { e.preventDefault(); escLine(); }
       else if ((e.key === 'Tab' && !e.shiftKey) || e.key === 'Enter') {
         if (whoMenu.open() && whoInp.value.trim()) { e.preventDefault(); pickWho(whoMenu.current() || whoMenu.items[0]); }
         else if (e.key === 'Enter') { e.preventDefault(); afterWho(); }
@@ -2412,7 +2428,7 @@
     whatInp.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowDown') { e.preventDefault(); whatMenu.move(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); whatMenu.move(-1); }
-      else if (e.key === 'Escape') { e.preventDefault(); clearComposer(); whoInp.focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); escLine(); whoInp.focus(); }
       else if (e.key === 'Tab' && !e.shiftKey && whatMenu.open() && whatInp.value.trim()) {
         e.preventDefault(); pickWhat(whatMenu.current() || whatMenu.items[0]); evsInp.focus();
       } else if (e.key === 'Enter') {
@@ -2428,7 +2444,7 @@
     evsInp.addEventListener('input', function () { markDup(''); composerChanged(); });
     evsInp.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); commit(); }
-      else if (e.key === 'Escape') { e.preventDefault(); clearComposer(); whoInp.focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); escLine(); whoInp.focus(); }
     });
     $('logBtn').addEventListener('click', commit);
   }
@@ -2449,7 +2465,7 @@
   function deleteEvent(r) {
     var idx = S.events.indexOf(r);
     S.events.splice(idx, 1); queue('events', 'del', r.id); writeCache(); renderAll();
-    toast('Row deleted', 'Undo', function () {
+    toastDeleted(function () {
       S.events.splice(Math.min(idx, S.events.length), 0, r); queue('events', 'up', r.id, r); writeCache(); renderAll();
     });
   }
@@ -2565,7 +2581,25 @@
       liveTc(r),
       h('div', { class: 'c-min', text: isEnd ? '' : r.min_label }),
       h('div', { class: 'mlabel', text: r.what }),
-      evsInput(r), h('span'));
+      evsInput(r), isLastClock(r) ? h('button', { class: 'del', 'aria-label': 'Delete ' + r.what, title: 'Delete', text: '\u00d7', onclick: function () { askClock(r); } }) : h('span'));
+  }
+  /* The latest kick off, half time and so on can be taken back at any time; earlier ones only after it. */
+  function isLastClock(r) {
+    var m = match(), k = m && !m.ended_at && L.currentPeriodKey(m.periods || {}), p = k && m.periods[k]; return !!p && r.id === (p.ended ? p.endId : p.koId);
+  }
+  function askClock(r) {
+    openModal('Delete ' + r.what.charAt(0).toLowerCase() + r.what.slice(1) + '?', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'The clock goes back to how it was before. Your other rows stay and their minutes are corrected.' })),
+      [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn danger', text: 'Delete', onclick: function () {
+        closeModal(); $('toast').hidden = true; if (!isLastClock(r)) return; ui.endArmed = false; clearTimeout(ui.endT); undoLast();
+        var m = match(), none = L.stampAt({}, Date.now(), offset(), sportOf(m)).minLabel;
+        S.events.forEach(function (e) {
+          if (e.kind === 'marker' || e.tc == null || e.created_at < r.created_at) return;
+          if (L.currentPeriodKey(m.periods || {})) retime(m, S.events, e, e.tc); else { e.period = null; e.min_label = none; e.min_val = null; }
+          queue('events', 'up', e.id, e);
+        });
+        writeCache(); renderAll();
+      } })]);
+    $('modal').style.width = 'min(420px,calc(100% - 32px))';
   }
   function liveTc(r) {
     return tcCell(r, function (tc) {
@@ -2635,16 +2669,16 @@
       saveMatch(m); writeCache(); closeModal(); renderAll();
     }
     function remove() {
-      var pl = m.lineups[ti].players, k = pl.indexOf(p);
-      if (k >= 0) pl.splice(k, 1);
-      m.lineups[ti].subs = (m.lineups[ti].subs || []).filter(function (x) { return x.off !== p.number && x.on !== p.number; });
-      saveMatch(m); closeModal(); renderAll();
+      var pl = m.lineups[ti].players, k = pl.indexOf(p); if (k < 0) return;
+      pl.splice(k, 1); saveMatch(m); writeCache(); closeModal(); renderAll();
+      toast(p.name + ' removed', 'Undo', function () { if (match() !== m || m.lineups[ti].players !== pl) return; pl.splice(Math.min(k, pl.length), 0, p); saveMatch(m); writeCache(); renderAll(); });
     }
     [nm, no].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } }); });
     openModal((ti ? m.away : m.home) + (p.position ? ' \u00b7 ' + posName(p.position, m) : p.starter ? '' : ' \u00b7 Bench'),
       h('div', { class: 'mb pedit' }, h('div', { class: 'pe-no' }, h('div', { class: 'label', text: 'Number' }), no), h('div', { class: 'pe-nm' }, h('div', { class: 'label', text: 'Name' }), nm), posSel ? h('div', { class: 'pe-pos' }, h('div', { class: 'label', text: 'Position' }), posSel) : null),
-      [(m.lineups[ti].subs || []).some(function (x) { return x.off === p.number || x.on === p.number; }) ? h('button', { class: 'btn quiet', style: 'margin-right:auto', text: 'Undo substitution', onclick: function () { var rs = m.lineups[ti].subs.filter(function (x) { return x.off === p.number || x.on === p.number; }), r = rs[rs.length - 1]; closeModal(); undoSub(ti, 0, r.off, r.on); } }) : null, h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Save', onclick: save })]);
+      [(m.lineups[ti].subs || []).some(function (x) { return x.off === p.number || x.on === p.number; }) ? h('button', { class: 'btn quiet', style: 'margin-right:auto', text: 'Undo substitution', onclick: function () { var rs = m.lineups[ti].subs.filter(function (x) { return x.off === p.number || x.on === p.number; }), r = rs[rs.length - 1]; closeModal(); undoSub(ti, 0, r.off, r.on); } }) : h('button', { class: 'btn quiet rmp', style: 'margin-right:auto', text: 'Remove', onclick: remove }), h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn primary', text: 'Save', onclick: save })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))';
+    var pos0 = posSel && posSel.value; $('modal').keep = function () { return nm.value !== oldName || no.value !== (oldNo ? String(oldNo) : '') || !!posSel && posSel.value !== pos0; };
     setTimeout(function () { ready(nm, true); }, 0);
   }
 
@@ -2677,6 +2711,7 @@
       h('div', { class: 'pe-two' }, h('div', { class: 'pside', role: 'group', 'aria-label': 'Starting or bench' }, on, off), pos)),
       [h('button', { class: 'btn primary', text: 'Add', onclick: add })]);
     $('modal').style.width = 'min(420px,calc(100% - 32px))'; ready(no);
+    $('modal').keep = function () { return !!(no.value || nm.value.trim()); };
   }
 
   /* ================= substitutions: drag a bench player onto a starter ================= */
@@ -3253,7 +3288,7 @@
   }
   function openNotes() {
     var m = match(); if ((m && m.ended_at) || notesOpen()) return;
-    notesFor = m ? m.id : 'home';
+    endLineUndo(); notesFor = m ? m.id : 'home';
     nRows = parseNotes(m ? m.notes : settings().gnotes);
     nRows.push({ tc: null, min: '', t: '' });
     var n = $('notes'); n.hidden = false; void n.offsetWidth; n.classList.add('show'); $('app').classList.add('noting'); if (m) swapSearch(true);
@@ -3298,13 +3333,13 @@
     { t: 'Monthly limits', d: 'Each account has a monthly limit of sessions and scans. ' +
         ((readUsageCache() || {}).credits ? 'View remaining sessions and upgrade your plan in <b>Settings</b>.' : 'View remaining sessions in <b>Settings</b>.'),
       pic: '<div class="tuc tusl"><div class="on"><span>Match kicked off</span><b>1 session</b></div><div class="on"><span>Paper log scanned</span><b>1 scan</b></div><div><span>Match set up, but not kicked off</span><b>Free</b></div><div><span>Lineup uploads</span><b>Free</b></div></div>' },
-    { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded there and then. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry.',
+    { t: 'Log a moment', d: 'Start typing a <b>Name</b> and the timecode is recorded automatically. Add a <b>Description</b> and the <b>EVS Clip</b> number (optional), then press <b>Enter</b> to log entry.',
       pic: '<div class="tuc"><div class="tucomp' + (rg ? ' nm' : '') + '"><span class="tutc">20:14:07</span>' + (rg ? '' : '<span class="tumin">23\'</span>') + '<span class="tuin">' + (rg ? 'Harris' : 'Schade') + '</span><span class="tuin">' + (rg ? 'Line break' : 'Chance') + '</span><span class="tuin tuclip">112</span><span class="tulog">Log</span></div>' +
            '<div class="turow' + (rg ? ' nm' : '') + '"><span class="tutc f">20:11:52</span>' + (rg ? '' : '<span class="tumin f">21\'</span>') + '<span><span class="tud sm" style="background:#e30613"></span>' + (rg ? 'Ward' : 'Igor Thiago') + '</span><span>' + (rg ? 'Turnover won' : 'Shot saved') + '</span><span class="tuclipn">111</span></div>' +
            '<div class="turow' + (rg ? ' nm' : '') + '"><span class="tutc f">20:06:31</span>' + (rg ? '' : '<span class="tumin f">15\'</span>') + '<span><span class="tud sm" style="background:#2b2b2b;box-shadow:0 0 0 1px #fff inset"></span>Barnes</span><span>' + (rg ? 'Try' : 'Goal') + '</span><span class="tuclipn">108</span></div></div>' },
-    { t: 'Hotkeys', d: 'Use number keys to record timecodes for kick-off and half-time, and other major events. ' + 'Hotkeys can be customised or turned off in Settings.',
+    { t: 'Hotkeys', d: 'Use number keys to record timecodes for kick-off and half-time, and other major events. ' + 'Hotkeys can be customised or disabled in Settings.',
       pic: '<div class="tuc tuhk"><span class="tukb go"><kbd>1</kbd>Kick off</span><span class="tukb hit"><kbd>2</kbd>' + (rg ? 'Try' : 'Goal') + '</span><span class="tukb"><kbd>3</kbd>' + (rg ? 'Conversion' : 'Own goal') + '</span><span class="tukb"><kbd>4</kbd>' + (rg ? 'Penalty goal' : 'Red card') + '</span><span class="tukb"><kbd>5</kbd>' + (rg ? 'Yellow card' : 'Pen conceded') + '</span><span class="tukb stop"><kbd>6</kbd>Half time</span>' + '</div>' },
-    { t: 'Lineups', d: 'Drag a ' + (rg ? 'replacement' : 'sub') + ' onto the pitch to log a ' + (rg ? 'replacement' : 'substitution') + ', or drag two players to swap their positions. Add any missing players manually.',
+    { t: 'Lineups', d: 'Drag a player onto the pitch to log a ' + (rg ? 'replacement' : 'substitution') + ', or drag two players to swap their positions. Players can also be manually edited, added and removed.',
       pic: (rg ? RUGBY_PIC : '<div class="tuc tulu"><div class="tupitch"><i class="tuhalf"></i><i class="tubox"></i>' +
            '<span class="tup" style="left:50%;top:84%">1</span><span class="tup" style="left:22%;top:64%">2</span><span class="tup" style="left:41%;top:66%">5</span><span class="tup" style="left:59%;top:66%">6</span><span class="tup" style="left:78%;top:64%">3</span>' +
            '<span class="tup" style="left:32%;top:42%">8</span><span class="tup" style="left:68%;top:42%">10</span><span class="tup tuhl" style="left:50%;top:20%">9<em class="tuball"></em></span><span class="tup" style="left:20%;top:24%">7</span><span class="tup tutgt" style="left:80%;top:24%">11<em class="tusub"></em></span></div>') +
@@ -3314,7 +3349,7 @@
     { t: 'Scan a paper log', d: (TOUCH ? 'Tap' : 'Press') + ' <b>Scan paper logs</b> and add photos of a handwritten log. It is turned into a digital log, and anything unclear is marked for you to check before saving.',
       pic: '<div class="tuc tuscn"><div class="tupap"><i></i><i></i><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h32M28 3.500l7 6.500-7 6.500"/></svg><div class="tunotes">' +
         [['20:14:07', rg ? 'Harris' : 'Schade', rg ? 'Line break' : 'Chance', '112'], ['20:17:3<em>?</em>', rg ? 'Ward' : 'Igor Thiago', rg ? 'Turnover won' : 'Shot saved', '113'], ['20:21:40', 'Barnes', rg ? 'Try' : 'Goal', '114']].map(function (x) { return '<div class="tuscr"><span class="tutc">' + x[0] + '</span><span>' + x[1] + '</span><span>' + x[2] + '</span><span class="tuclipn">' + x[3] + '</span></div>'; }).join('') + '</div></div>' },
-    { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your team with a link. Shared logs and notes can be viewed by everyone in the group.',
+    { t: 'Groups', d: 'Create a <b>group</b> in Settings and invite your colleagues with a link. Shared logs and notes can be viewed by everyone in the group.',
       pic: '<div class="tuc tugp"><div class="tugh"><span class="tume"></span><span class="on">' + (rg ? 'Six Nations 2027' : 'Euros 2028') + '</span></div><div class="tugs">' + (rg ? 'Six Nations' : 'Euros') + '</div><div class="tugr"><span class="tutc f">' + (rg ? '20 Mar' : '1 Jul') + '</span><span class="tug1"><span class="tud sm" style="background:#8a8a8a"></span>' + (rg ? 'Ireland' : 'Germany') + '</span><b>' + (rg ? '24\u201317' : '2\u20131') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 1</span></div><div class="tugr"><span class="tutc f">' + (rg ? '13 Mar' : '25 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#c8323c"></span>' + (rg ? 'Wales' : 'Spain') + '</span><b>' + (rg ? '10\u201331' : '0\u20130') + '</b><span class="tug2">England<span class="tud sm" style="background:#b9c4d6"></span></span><span class="tugb">User 2</span></div><div class="tugr"><span class="tutc f">' + (rg ? '6 Mar' : '17 Jun') + '</span><span class="tug1"><span class="tud sm" style="background:#e0a62a"></span>' + (rg ? 'Scotland' : 'Belgium') + '</span><b>' + (rg ? '19\u201322' : '1\u20132') + '</b><span class="tug2">France<span class="tud sm" style="background:#3b6fd4"></span></span><span class="tugb">User 3</span></div></div>' }
   ]; }
   var TUT = [];
@@ -3390,7 +3425,7 @@
       Array.prototype.forEach.call(m.children, function (c) { c.animate([{ opacity: 0 }, { opacity: 1 }], o); });
     });
     if (sc._off) sc._off();
-    m.className = 'modal'; m.textContent = ''; m.style.width = ''; m.style.overflow = ''; m.ondragover = m.ondragleave = m.ondrop = m.onclick = m.leave = null;
+    m.className = 'modal'; m.textContent = ''; m.style.width = ''; m.style.overflow = ''; m.ondragover = m.ondragleave = m.ondrop = m.onclick = m.leave = m.keep = m.unsaved = null;
     m.appendChild(h('div', { class: 'mh' }, h('h2', { text: title }), h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: closeModal })));
     m.appendChild(body);
     if (footer) { var f = h('div', { class: 'mf' }); footer.forEach(function (b) { if (b) f.appendChild(b); }); m.appendChild(f); }
@@ -3399,7 +3434,7 @@
   var tutAfter = false;
   /* A pop-up over an open log: the log keeps its window and stays behind, darkened, and a second window takes over the names every pop-up works with. Closing it gives them back. */
   var stacked = null;
-  function modalOutside(sc) { sc.addEventListener('mousedown', function (e) { if (e.target === sc && sc.id === 'modalScrim' && !$('modal').classList.contains('nmmodal')) closeModal(); }); }
+  function modalOutside(sc) { sc.addEventListener('mousedown', function (e) { if (e.target === sc && sc.id === 'modalScrim' && !$('modal').classList.contains('nmmodal') && !($('modal').keep && $('modal').keep())) closeModal(); }); }
   function stackModal() {
     if (stacked || !summaryOpen || $('modalScrim').hidden) return;
     var sc = $('modalScrim'), m = $('modal'); sc.removeAttribute('id'); m.removeAttribute('id'); sc.inert = true; summaryOpen = false;
@@ -3414,6 +3449,7 @@
      body: its text boxes are compared with how they were at the start. more(): whether something else was added. */
   function guardModal(question, body, more) {
     var m = $('modal'), vals = function () { return Array.prototype.map.call(body.querySelectorAll('input:not([type]),input[type=text]'), function (i) { return i.value.trim(); }).join('\n'); }, was = vals();
+    m.unsaved = function () { return vals() !== was || more(); };
     m.leave = function () {
       var old = m.querySelector('.leave'); if (old) { old.remove(); return; }  /* Esc again: keep editing */
       if (vals() === was && !more()) { closeModal(); return; }
@@ -3423,7 +3459,14 @@
     };
     var x = m.querySelector('.mh button'); x.onclick = null; x.replaceWith(h('button', { class: 'sx', 'aria-label': 'Close', title: 'Close', text: '\u00d7', onclick: m.leave }));
   }
+  /* Refreshing or closing the tab: the browser asks first while a new match or a scan is not saved yet. */
+  window.addEventListener('beforeunload', function (e) { var m = $('modal'); if (!$('modalScrim').hidden && m && m.unsaved && m.unsaved()) { e.preventDefault(); e.returnValue = ''; } });
   function closeAll() { for (var i = 0; i < 3 && !$('modalScrim').hidden; i++) closeModal(); }
+  /* Rows deleted shortly after each other share one Undo, which brings all of them back. */
+  function toastDeleted(back) {
+    var l = !$('toast').hidden && toast.dels ? toast.dels : []; l.push(back);
+    toast(l.length > 1 ? l.length + ' rows deleted' : 'Row deleted', 'Undo', function () { l.slice().reverse().forEach(function (f) { f(); }); }); toast.dels = l;
+  }
   function closeModal() {
     if (toast.box && toast.box === $('modal')) { toast.box = null; $('toast').hidden = true; }
     setTimeout(keyFit, 0);
@@ -3544,7 +3587,7 @@
         h('div', { class: 'desc' }, inlineEdit(r.what, 'Description', function (v) { change(function () { r.what = v; delete r.tone; putRow(r); }); }, true)), clip,
         h('button', { class: 'del', 'aria-label': 'Delete row', title: 'Delete row', text: '\u00d7', onclick: function () {
           var i = last.indexOf(r); change(function () { last.splice(i, 1); queue('events', 'del', r.id); });
-          toast('Row deleted', 'Undo', function () { change(function () { last.splice(Math.min(i, last.length), 0, r); putRow(r); }); });
+          toastDeleted(function () { change(function () { last.splice(Math.min(i, last.length), 0, r); putRow(r); }); });
         } }));
     }
     function paint(events) {
@@ -3629,8 +3672,8 @@
   function sFill(l) {
     var pg = l.pg, sb = pg.querySelector('.sb'), top = sb ? sb.scrollTop : 0, root = sStack[0] === l || !sStack.length; l.sig = l.o.sig ? l.o.sig() : ''; pg.textContent = '';
     pg.className = 'sp' + (l.o.cls ? ' ' + l.o.cls : ''); pg.setAttribute('aria-label', l.title);
-    pg.appendChild(h('div', { class: 'shd' }, root && !TOUCH ? null : h('button', { class: 'sar', 'aria-label': 'Back', title: 'Back', onclick: function () { if (sStack[0] === l) closeSettings(); else sPop(); } }, sIcon('back', 'sbk')), h('h2', { text: l.title }),
-      TOUCH ? null : h('button', { class: 'sx', 'aria-label': 'Close settings', title: 'Close', text: '\u00d7', onclick: closeSettings })));
+    pg.appendChild(h('div', { class: 'shd' }, root && !TOUCH ? null : h('button', { class: 'sar', 'aria-label': 'Back', title: 'Back', onclick: function () { sLeave(function () { if (sStack[0] === l) closeSettings(); else sPop(); }); } }, sIcon('back', 'sbk')), h('h2', { text: l.title }),
+      TOUCH ? null : h('button', { class: 'sx', 'aria-label': 'Close settings', title: 'Close', text: '\u00d7', onclick: function () { sLeave(closeSettings); } })));
     var col = h('div', { class: 'scl' }); l.make().forEach(function (x) { if (x) col.appendChild(x); });
     sb = h('div', { class: 'sb' }, col); pg.appendChild(sb); sb.scrollTop = top;
   }
@@ -3650,7 +3693,7 @@
       if (l === sStack[0]) { $('settingsScrim').classList.add('gone'); closeSettings(); } else { var a = document.activeElement; if (a && l.el.contains(a)) a.blur(); sRemove(l); }
     };
   }
-  function sRemove(l) { sCover(l, 0); l.el.onscroll = null; l.el.remove(); l.dim.remove(); sStack.splice(sStack.indexOf(l), 1); var t = sStack[sStack.length - 1]; if (t) { t.el.inert = false; sRedraw(); } }
+  function sRemove(l) { sCover(l, 0); l.el.onscroll = null; l.el.remove(); l.dim.remove(); sStack.splice(sStack.indexOf(l), 1); endUndo(); var t = sStack[sStack.length - 1]; if (t) { t.el.inert = false; sRedraw(); } }
   /* o.sig: what the page shows, as a text; the page is drawn again when that changes. */
   function sPage(key, title, make, o) {
     var at = -1; sStack.forEach(function (x, i) { if (x.key === key) at = i; });
@@ -3660,8 +3703,10 @@
     if (u) { u.el.inert = true; sMove(l.pg, { transform: sX(100) }, { transform: 'none' }); sMove(l.dim, { opacity: 0 }, { opacity: 1 }); sMove(u.el, { transform: 'none' }, { transform: sX(-25) }); }
     setTimeout(function () { sLive(l); }, 500);
   }
-  /* Undo belongs to the Settings page it was offered on: leaving that page confirms the change. */
+  /* A message, and its Undo, belongs to the Settings page it was shown on: leaving that page ends it. */
   function endUndo(closed) { if (toast.page && (closed || sStack.indexOf(toast.page) < 0)) { toast.page = null; $('toast').hidden = true; } }
+  /* A page can ask something before it is left (o.leave returns true and calls go later). */
+  function sLeave(go) { var l = sStack[sStack.length - 1]; if (!l || !l.o.leave || !l.o.leave(go)) go(); }
   function sPop(at) {  /* back to page number at, or one page */
     if (sStack.length < 2) return; if (at == null) at = sStack.length - 2;
     var l = sStack.pop(), u; while (sStack.length > at + 1) { var m = sStack.pop(); m.el.onscroll = null; m.el.remove(); m.dim.remove(); } u = sStack[at]; endUndo();
@@ -3753,10 +3798,10 @@
         function most() { var o = document.activeElement === inp && inp.value.length >= 12; full.textContent = o ? 'Max 12 characters' : ''; inp.classList.toggle('full', o); }
         ['input', 'focus', 'blur'].forEach(function (k) { inp.addEventListener(k, most); });
         return h('div', { class: 'hkrow' }, h('kbd', { text: String(i + 2) }), h('div', { class: 'hkf' }, inp, full,
-          h('button', { class: 'hkx', type: 'button', 'aria-label': 'Remove hotkey ' + (i + 2), text: '\u00d7', disabled: locked, onmousedown: function (e) { e.preventDefault(); }, onclick: function () {
+          h('button', { class: 'hkx', type: 'button', 'aria-label': 'Remove hotkey ' + (i + 2), disabled: locked, onmousedown: function (e) { e.preventDefault(); }, onclick: function () {
             if (x) { list.splice(i, 1); save(list); } else adding = false;
             sRedraw();
-          } })));
+          } }, sIcon('x', 'xi'))));
       }
       var rows = list.map(function (x, i) { return row(i, x); });
       if (adding) rows.push(row(list.length, null));
@@ -3791,9 +3836,19 @@
     }, { sig: function () { return JSON.stringify([df.share, groups.map(function (g) { return [g.id, g.name]; })]); } });
   }
   function openFeedback() {
-    var fb = h('textarea', { maxlength: '500', placeholder: 'Bugs, improvements\u2026', 'aria-label': 'Feedback' });
+    var fb = h('textarea', { maxlength: '500', placeholder: 'Bugs, improvements, general feedback\u2026', 'aria-label': 'Feedback' });
     var send = h('button', { class: 'btn primary', text: 'Send', disabled: true }), cnt = h('span', { class: 'fbcount', text: '0 / 500' });
-    fb.addEventListener('input', function () { send.disabled = !fb.value.trim(); cnt.textContent = fb.value.length + ' / 500'; });
+    /* saved while typing, so a swipe back or a closed tab keeps it as well */
+    var dk = 'ml:fbdraft:' + S.uid; function draft(v) { try { if (v && v.trim()) localStorage.setItem(dk, v); else localStorage.removeItem(dk); } catch (e) {} }
+    try { fb.value = localStorage.getItem(dk) || ''; } catch (e) {} var had = fb.value;
+    function count() { send.disabled = !fb.value.trim(); cnt.textContent = fb.value.length + ' / 500'; } count();
+    fb.addEventListener('input', function () { count(); draft(fb.value); });
+    function leaveFb(go) {
+      if (fb.disabled || !fb.value.trim() || fb.value === had) return false;
+      openModal('Keep your feedback?', h('div', { class: 'mb' }, h('p', { style: 'margin:0;color:var(--muted);line-height:1.5', text: 'It hasn\u2019t been sent yet.' })),
+        [h('button', { class: 'btn quiet', text: 'Cancel', onclick: closeModal }), h('button', { class: 'btn danger', text: 'Discard', onclick: function () { draft(''); closeModal(); go(); } }), h('button', { class: 'btn primary', text: 'Keep draft', onclick: function () { closeModal(); go(); } })]);
+      $('modal').style.width = 'min(420px,calc(100% - 32px))'; return true;
+    }
     fb.addEventListener('keydown', function (e) { if (e.key !== 'Escape') e.stopPropagation(); });
     send.addEventListener('click', async function () {
       var text = fb.value.trim().slice(0, 500); if (!text) return;
@@ -3805,9 +3860,9 @@
         else ok = true;
       } catch (e) { /* keep the default */ }
       fb.disabled = false; send.textContent = 'Send';
-      if (ok) { fb.value = ''; cnt.textContent = '0 / 500'; toast('Feedback sent, thank you'); } else { send.disabled = false; toast(why); }
+      if (ok) { fb.value = had = ''; draft(''); cnt.textContent = '0 / 500'; toast('Feedback sent, thank you'); } else { send.disabled = false; toast(why); }
     });
-    sPage('feedback', 'Feedback', function () { return [h('div', { class: 'sfb' }, fb, cnt), h('div', { class: 'sfoot' }, send)]; }); ready(fb);
+    sPage('feedback', 'Feedback', function () { return [h('div', { class: 'sfb' }, fb, cnt), h('div', { class: 'sfoot' }, send)]; }, { leave: leaveFb }); ready(fb);
   }
   /* admin only: the API balance, and per-user lineup sessions and cost. The server decides who is an admin, so nothing leaks to other accounts. */
   function openAdmin() {
@@ -3944,7 +3999,7 @@
     })();
     $('settingsBtn').addEventListener('click', openSettings);
     $('endBtn').addEventListener('click', confirmEnd);
-    $('settingsScrim').addEventListener('mousedown', function (e) { if (!$('settings').contains(e.target)) closeSettings(); });
+    $('settingsScrim').addEventListener('mousedown', function (e) { if (!$('settings').contains(e.target)) sLeave(closeSettings); });
     /* New match and the scan windows never close with a click outside. Esc does the same as their x. */
     function sticky() { return $('modal').classList.contains('nmmodal'); }
     /* a tap or focus anywhere else closes an open team colour slider */
@@ -3964,7 +4019,7 @@
           if (!sticky()) closeModal(); else if ($('modal').leave) { e.preventDefault(); $('modal').leave(); }
           return;
         }
-        if (setOpen()) { if (sStack.length > 1) sPop(); else closeSettings(); return; }
+        if (setOpen()) { sLeave(function () { if (sStack.length > 1) sPop(); else closeSettings(); }); return; }
         var et = e.target, inText = et && (et.tagName === 'INPUT' || et.tagName === 'TEXTAREA' || et.tagName === 'SELECT');
         if (S.uid && !escHadOverlay && match() && !match().ended_at && escEmpty && (!inText || et === whoInp || et === whatInp || et === evsInp)) { e.preventDefault(); openNotes(); return; }
       }
@@ -3975,7 +4030,7 @@
       if (digit && match() && Number(digit[1]) > Number(stopKey())) digit = null;  /* no hotkey on this number: type it */
       /* Description takes digits once a name is in (the AP is clearly writing a log line); Name never does */
       var takesDigits = t && (t === $('search') || t === $('evs') || (t.classList && t.classList.contains('evs')) || (t === whatInp && whoInp.value.trim() !== ''));
-      if (digit && match() && settings().useHk && !e.shiftKey && (e.altKey || !takesDigits)) { e.preventDefault(); runHotkey(digit[1]); return; }
+      if (digit && match() && settings().useHk && !e.shiftKey && (e.altKey || !takesDigits)) { e.preventDefault(); if (!e.repeat) runHotkey(digit[1]); return; }  /* a held key counts once */
       if (e.altKey || typing) return;
       if (!match()) {
         if (e.key === 'Escape' && !overlayOpen() && !escHadOverlay) { e.preventDefault(); openNotes(); return; }
