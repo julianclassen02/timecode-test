@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 367;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 368;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -891,7 +891,7 @@
   }
   function planTick() { var e = h('span', { class: 'ptick', 'aria-hidden': 'true' }); e.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>'; return e; }
   function openPlans(title, to, only) {  /* to: the plan to start at, only: show just this plan */
-    var soon = !credits(), c = credits() || {}, mine = planOf(c.plan), grid = h('div', { class: 'plans' });
+    var soon = !credits(), noFig = soon && !(readUsageCache() || {}).admin /* prices are not shown yet */, c = credits() || {}, mine = planOf(c.plan), grid = h('div', { class: 'plans' });
     PLANS.forEach(function (p) {
       if (only && p.id !== only) return;
       var on = !soon && p === mine, foot = h('span');
@@ -901,10 +901,10 @@
       else if (mine.id === 'team') foot = h('span');
       else if (p.price) foot = c.next_plan === p.id ? h('span', { class: 'pcur', text: 'From ' + dayText(c.ends) }) : h('button', { class: 'btn' + (p.id === 'pro' ? ' primary' : ''), text: 'Choose ' + p.name, onclick: function () { confirmPlan(p, title, only); } });
       grid.appendChild(h('section', { class: 'plan' + (on ? ' on' : ''), 'aria-label': p.name },
-        h('h3', { text: p.name }), h('div', { class: 'pprice' }, p.from ? h('span', { text: 'from' }) : null, h('b', { text: '\u00a3' + p.price }), p.price ? h('span', { text: 'a year' }) : null),
-        (function () { var ul = h('ul'); p.has.forEach(function (t) { ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); (p.not || []).forEach(function (t) { ul.appendChild(h('li', { class: 'pno' }, h('span', { class: 'ptick', role: 'img', 'aria-label': 'Not included:', text: '\u00d7' }), h('span', { text: t }))); }); return ul; })(), foot));
+        h('h3', { text: p.name }), p.price && noFig ? h('div', { class: 'pprice' }, h('b', { text: '-', 'aria-label': 'No price yet' })) : h('div', { class: 'pprice' }, p.from ? h('span', { text: 'from' }) : null, h('b', { text: '\u00a3' + p.price }), p.price ? h('span', { text: 'a year' }) : null),
+        (function () { var ul = h('ul'); p.has.forEach(function (t) { if (noFig) t = t.replace(/, \u00a3.*/, ' or more'); ul.appendChild(h('li', null, planTick(), h('span', { text: t }))); }); (p.not || []).forEach(function (t) { ul.appendChild(h('li', { class: 'pno' }, h('span', { class: 'ptick', role: 'img', 'aria-label': 'Not included:', text: '\u00d7' }), h('span', { text: t }))); }); return ul; })(), foot));
     });
-    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: soon ? 'Planned prices, billed yearly. Timecode is free for now.' : 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''), 'plans');
+    openPage(title || 'Plans', h('div', { class: 'mb plansb' }, grid), [h('span', { class: 'pfine', text: noFig ? 'Timecode is free for now.' : soon ? 'Planned prices, billed yearly. Timecode is free for now.' : 'Billed yearly. Limits reset every month.' })], null, 'plansm' + (only ? ' solo' : ''), 'plans');
     if (to) { var box = grid.closest('.sb') || grid.parentNode, el = grid.querySelector('[aria-label="' + planOf(to).name + '"]'); box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 16; }
   }
   function dayText(d) { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); }
@@ -1398,7 +1398,7 @@
     win.ondragleave = function (e) { if (!win.contains(e.relatedTarget)) over(false); };
     win.ondrop = function (e) { e.preventDefault(); over(false); if (!busy) addPages(photosOnly(e.dataTransfer.files)); };
   }
-  function scanWhy(e) { var c = e && e.message; return c === 'too_long' ? 'Too much on one page. Take two photos of it.' : c === 'too_many' ? 'This log has been scanned too many times' : c === 'scan_limit' ? 'No scans left this month' : c === 'scan_plan' ? 'Scanning is part of Pro' : /^(no_key|rate_limited|no_sessions|monthly_limit)$/.test(c) ? readErrorText(e) : 'Could not read the log. Try again.'; }
+  function scanWhy(e) { var c = e && e.message; return c === 'too_long' ? 'Too much on one page. Take two photos of it.' : c === 'too_many' ? 'This log has been scanned too many times' : c === 'scan_limit' ? 'No scans left this month' : c === 'scan_plan' ? 'Scanning is part of Pro' : /^(no_key|bad_key|rate_limited|no_sessions|monthly_limit)$/.test(c) ? readErrorText(e) : 'Could not read the log. Try again.'; }
   /* What the reader sent, as rows: t timecode text, m minute text, n name, d description, c clip, un: the parts to check, b: [page, top, bottom] in the photo. */
   function scanRows(res) {
     var out = [], str = function (v) { return v == null ? '' : String(v).trim(); };
@@ -3950,7 +3950,7 @@
   function resetIn(iso) { var n = daysToReset(iso); return 'in ' + n + ' day' + (n === 1 ? '' : 's'); }
   function readErrorText(e) {
     var c = e && e.message;
-    return c === 'no_key' ? 'This is not available right now. Try again later.' : c === 'rate_limited' ? 'Busy, try again in a moment' : c === 'no_sessions' ? 'No sessions left' : c === 'monthly_limit' ? 'Too many lineup uploads this month. Limit resets ' + resetIn() + '.' : 'Could not read that screenshot';
+    return c === 'no_key' || c === 'bad_key' ? 'This is not available right now. Try again later.' : c === 'rate_limited' ? 'Busy, try again in a moment' : c === 'no_sessions' ? 'No sessions left' : c === 'monthly_limit' ? 'Too many lineup uploads this month. Limit resets ' + resetIn() + '.' : 'Could not read that screenshot';
   }
   /* Puts read lineups on a match. Only teams that actually came back with players are replaced; the other side is left alone.
      A single team goes to the side whose name matches, otherwise to its own position (first = home). */
