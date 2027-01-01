@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 373;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 374;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -713,7 +713,11 @@
   function usageKey() { return 'ml:usage:' + S.uid; }
   function readUsageCache() { try { return JSON.parse(localStorage.getItem(usageKey())); } catch (e) { return null; } }
   function withSessions(a, n) { n = n || readUsageCache() || {}; return Object.assign(a, { used: n.used, limit: n.limit, bonus: n.bonus, scans_used: n.scans_used, scans_limit: n.scans_limit, resets: n.resets }); }
+  var usageBad = false;  /* could not be loaded: the Usage page says so */
   async function fetchUsage() {
+    var a = await loadUsage(), bad = sessLeft(a || readUsageCache()) == null; if (bad !== usageBad) { usageBad = bad; sRedraw(); } return a;
+  }
+  async function loadUsage() {
     try {
       var both = await Promise.all([sb.functions.invoke('admin-stats', { body: {} }), sb.rpc('my_sessions')]), r = both[0], n = both[1] && !both[1].error && both[1].data;
       if (r && r.data && r.data.ok) withSessions(r.data, n);  /* sessions: matches kicked off this month, the same for every account */
@@ -969,10 +973,11 @@
   function extraRow(a) { return !a || !a.bonus ? null : sSect('', sRow('gift', 'Free sessions', String(a.bonus))); }
   function openUsage() {
     sPage('plan', 'Usage', function () {
-      var a = readUsageCache(); if (sessLeft(a) == null) return []; var left = sessLeft(a) - (a.bonus || 0);
+      var a = readUsageCache(); if (sessLeft(a) == null) return usageBad ? [h('div', { class: 'mb' }, h('p', { text: 'Check your connection and try again.' }))] : []; var left = sessLeft(a) - (a.bonus || 0);
       return [sBig(left, (left === 1 ? 'session' : 'sessions') + ' left this month', a.resets, usedPc(left, a.limit)), scansLeft(a) == null ? null : sScans(scansLeft(a), a.scans_limit, a.resets), extraRow(a),
         sSect('', sRow('card', 'Plans', 'Coming soon', function () { openPlans(); }))];
-    }, { sig: function () { var a = readUsageCache() || {}; return [a.limit, a.used, a.bonus, a.scans_limit, a.scans_used, a.resets].join('/'); } });
+    }, { sig: function () { var a = readUsageCache() || {}; return [a.limit, a.used, a.bonus, a.scans_limit, a.scans_used, a.resets, usageBad].join('/'); } });
+    if (usageBad) fetchUsage();
   }
   /* ================= refer a colleague ================= */
   /* The server keeps the rules: new accounts only, one bonus per person, up to 5 friends, and only once the friend has really logged a match. */
@@ -3525,6 +3530,7 @@
     sc._off = function () { clearTimeout(timer); if (seen) seen.disconnect(); sc.onscroll = null; dim.remove(); sc.classList.remove('sheeted', 'live', 'gone'); sc.scrollTop = 0; sc._off = null; };
   }
   function openSummary(x) {
+    if (toast.act && !toast.box) $('toast').hidden = true;  /* an Undo from the home screen ends here */
     if (!$('settingsScrim').hidden) closeSettings(); if (stacked) { stacked.sc.remove(); stacked = null; }
     var body = h('div', { class: 'sum' }), painted = false, shown = '';
     setTimeout(function () { if (!painted && (summaryOpen || stacked)) body.appendChild(h('div', { class: 'blank', text: 'Loading\u2026' })); }, 400);

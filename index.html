@@ -24,9 +24,9 @@
 <meta name="apple-mobile-web-app-title" content="TC Test">
 <meta name="theme-color" content="#f6f6f5">
 <meta name="format-detection" content="telephone=no">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preload" href="vendor/plex-sans-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/plex-sans-latin-500.woff2" as="font" type="font/woff2" crossorigin>
+<link href="vendor/fonts.css" rel="stylesheet">
 <script>/* The test copy lives on github.io: labelled, and kept out of search engines. The live site never matches. */
 if(/\.github\.io$/.test(location.hostname)){document.documentElement.classList.add('testsite');var rb=document.createElement('meta');rb.name='robots';rb.content='noindex';document.head.appendChild(rb)}</script>
 <script>var t;try{t=localStorage.getItem('ml:theme')}catch(e){}if(t!=='dark'&&!(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.setAttribute('data-theme','light')</script>
@@ -939,9 +939,9 @@ html:not(.phone) .lr:not(.marker){padding-top:4px;padding-bottom:4px}
 <div class="scrim" id="modalScrim" hidden><div class="modal" id="modal" role="dialog"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-<script src="config.js?v=1798816075"></script>
-<script src="logic.js?v=1798816075"></script>
-<script src="app.js?v=1798816075"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js?v=1798817571"></script>
+<script src="logic.js?v=1798817571"></script>
+<script src="app.js?v=1798817571"></script>
 </body>
 </html>
