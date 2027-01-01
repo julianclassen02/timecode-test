@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 372;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 373;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -1985,7 +1985,7 @@
   /* What a row of Past matches shows: the two teams either side of the score, with date and competition below. tag: "To check", by: who logged it (groups). */
   function matchMain(m, by, tag, icons) {
     function dot(i) { return h('i', { class: 'pdot', style: 'background:' + ctColor(teamCt(m, i)) }); }
-    var d = new Date(m.created_at), ok = !isNaN(d), sc = m.score || {}, g = [Number(sc.h) || 0, Number(sc.a) || 0], pk = sc.ph || sc.pa ? [sc.ph || 0, sc.pa || 0] : null, more = [by ? h('span', { class: 'pbyn', title: 'Logged by ' + m.by, text: by }) : null, tag ? h('span', { class: 'tochk', text: tag }) : null];
+    var d = new Date(m.created_at), ok = !isNaN(d), sc = m.score || {}, g = [Number(sc.h) || 0, Number(sc.a) || 0], pk = sc.ph || sc.pa ? [sc.ph || 0, sc.pa || 0] : null, more = [by ? h('span', { class: 'pbyn', title: 'Logged by ' + m.by, text: by }) : null, tag ? h('span', { class: 'tochk', text: tag }) : m.sample ? h('span', { class: 'tochk psam', text: 'Sample' }) : null];  /* sample: one of the logs every new account starts with */
     return [h('span', { class: 'pteam ph' }, dot(0), h('span', { class: 'ptn', text: m.home })), h('b', { class: 'pscore', text: g.join('\u2013') }), h('span', { class: 'pteam pa' }, h('span', { class: 'ptn', text: m.away }), dot(1)),
       h('span', { class: 'pmore' }, h('span', { text: [ok ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '', m.competition || '', pk ? pk.join('\u2013') + (sc.r ? ' kicks' : ' pens') : ''].filter(Boolean).join(' \u00b7 ') + (by ? ' \u00b7' : '') }), more[0], more[1], icons || null)];
   }
