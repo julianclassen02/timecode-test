@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 375;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 376;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -947,7 +947,7 @@
         down ? line('Starts on ' + dayText(c.ends) + '. You keep ' + planOf(c.plan).name + ' until then.') : up ? line('Starts today. What is left of your ' + planOf(c.plan).name + ' plan is taken off the first payment.') : null,
         line('Renews every year at \u00a3' + p.price + ' until you cancel. We email you about 30 days and 7 days before.'),
         down ? null : line(up ? 'You can reverse this within 14 days by emailing support@timecodelog.com.' : 'Cancel within 14 days of paying for a full refund.')),
-      h('label', { class: 'buyok', for: 'buyOk' }, ok, h('span', null, 'I agree to the ', h('a', { href: 'terms.html', target: '_blank', rel: 'noopener', text: 'Terms of Service', onclick: function (e) { if (setOpen()) { e.preventDefault(); openDoc('terms'); } } }), ' and want my plan to start ' + (down ? 'on that date.' : 'straight away.')))),
+      h('label', { class: 'buyok', for: 'buyOk' }, ok, h('span', null, 'I agree to the ', h('a', { href: 'terms-plans.html', target: '_blank', rel: 'noopener', text: 'Terms of Service', onclick: function (e) { if (setOpen()) { e.preventDefault(); openDoc('terms'); } } }), ' and want my plan to start ' + (down ? 'on that date.' : 'straight away.')))),
       [go], function () { openPlans(title, only ? null : p.id, only); }, 'buym' + (only ? ' solo' : ''), 'buy');
     if (only && !setOpen()) { var mb = $('modal').querySelector('.mb'); if (mb.scrollHeight > mb.clientHeight) $('modal').classList.add('tight'); }
   }
@@ -3780,6 +3780,7 @@
   }
   /* The terms and the privacy policy, taken from their own web pages so there is only one text of each. */
   var docs = {};
+  function docFile(id) { return id + (credits() ? '-plans' : ''); }  /* an account with plans switched on reads the version that covers them */
   async function loadDoc(id) {
     if (docs[id]) return; docs[id] = { wait: true };
     try {
@@ -3788,12 +3789,12 @@
     } catch (e) { docs[id] = null; }
     sRedraw();
   }
-  function openDoc(id) {
-    loadDoc(id);
-    sPage('doc:' + id, id === 'terms' ? 'Terms of Service' : 'Privacy Policy', function () {
+  function openDoc(what) {
+    var id = docFile(what); loadDoc(id);
+    sPage('doc:' + id, what === 'terms' ? 'Terms of Service' : 'Privacy Policy', function () {
       var d = docs[id]; if (!d) return [h('div', { class: 'mb' }, h('p', { text: 'Could not load this page. Check your connection.' }))]; if (d.wait) return [];
       var box = h('div', { class: 'sdoc' }, document.importNode(d.main, true));
-      box.querySelectorAll('a').forEach(function (a) { var to = /^(terms|privacy)\.html$/.exec(a.getAttribute('href')); if (to) a.addEventListener('click', function (e) { e.preventDefault(); openDoc(to[1]); }); else if (/^http/.test(a.getAttribute('href'))) { a.target = '_blank'; a.rel = 'noopener'; } });
+      box.querySelectorAll('a').forEach(function (a) { var to = /^(terms|privacy)(?:-plans)?\.html$/.exec(a.getAttribute('href')); if (to) a.addEventListener('click', function (e) { e.preventDefault(); openDoc(to[1]); }); else if (/^http/.test(a.getAttribute('href'))) { a.target = '_blank'; a.rel = 'noopener'; } });
       return [box];
     }, { sig: function () { var d = docs[id]; return !d ? 'no' : d.wait ? 'wait' : 'yes'; } });
   }
