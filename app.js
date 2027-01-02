@@ -74,7 +74,7 @@
 
   /* ================= state + local cache ================= */
   var S = { uid: null, email: '', profile: null, matches: [], matchId: null, events: [] };
-  var APP_VERSION = 377;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
+  var APP_VERSION = 378;  /* whole-number build counter: bump by 1 on every push. Shown as build / 10 (59 = 5.9, 60 = 6.0, 100 = 10.0). */
   var ui = { teams: [], tones: [], flash: null, loading: {}, redo: {} };  /* selected filters: team indexes and 'pos'/'neg'; empty = all */
   var comp = { stamp: null, whoRef: null };
 
@@ -138,6 +138,20 @@
     if (t === 'light') document.documentElement.setAttribute('data-theme', 'light'); else document.documentElement.removeAttribute('data-theme');
   }
   /* Phones: the timecode on the sign-in page opens this full-screen clock, for logging on paper. Always sideways: iOS lets no website turn the screen, so an upright page is turned instead (CSS). */
+  /* A small surprise on the sign-in pages: the timecode runs while the mouse is over it and winds back to zero after. */
+  function playTc(el) {
+    var t = 0, on = false, from = 0, at = 0, raf = 0;
+    function step() {
+      var now = performance.now(), s = (now - at) / 1000; raf = 0;
+      if (!el.offsetParent) { on = false; t = 0; }
+      else if (on) t = from + s;
+      else { var len = calm() ? 0 : Math.min(2, 0.4 + from * 0.5), p = len ? Math.min(1, s / len) : 1; t = from * Math.pow(1 - p, 3); if (p === 1 || t < 0.04) t = 0; }
+      el.textContent = L.fmtTC(t);
+      if (on || t) raf = requestAnimationFrame(step);
+    }
+    function go(o) { on = o; from = t; at = performance.now(); if (!raf) raf = requestAnimationFrame(step); }
+    el.addEventListener('mouseenter', function () { go(true); }); el.addEventListener('mouseleave', function () { go(false); });
+  }
   function openBigTc() {
     if (document.documentElement.classList.contains('bigon')) return;
     var meta = document.querySelector('meta[name=theme-color]'), was = meta && meta.content, root = document.documentElement, dark = root.getAttribute('data-theme') !== 'light', raf, lock = null, open = true;
@@ -4017,6 +4031,7 @@
   /* ================= global wiring ================= */
   function overlayOpen() { return !$('settingsScrim').hidden || !$('modalScrim').hidden || !$('tutScrim').hidden || notesOpen(); }
   function bindGlobal() {
+    if (!TOUCH) document.querySelectorAll('#auth .brand .mono').forEach(playTc);
     if (PHONE) document.querySelectorAll('#auth .brand').forEach(function (b) { b.setAttribute('role', 'button'); b.setAttribute('aria-label', 'Open full-screen timecode'); b.tabIndex = 0; b.addEventListener('click', openBigTc); });
     /* test site only: which version this is, readable without signing in */
     if (document.documentElement.classList.contains('testsite')) document.body.dataset.test = 'Test: version ' + (APP_VERSION / 10).toFixed(1);
